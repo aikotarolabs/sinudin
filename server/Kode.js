@@ -13,7 +13,8 @@ var BARIS_PER_HALAMAN = 50;
 
 var KOLOM = {
   surat: ['kunci', 'kode', 'urut', 'nomor', 'tanggal', 'pihak', 'perihal', 'tujuan', 'mulai', 'selesai',
-    'kelompok', 'jenis_cuti', 'status', 'alasan', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada'],
+    'kelompok', 'jenis_cuti', 'status', 'alasan', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada',
+    'penugas', 'nomor_asli'],
   akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai'],
   kode: ['kode', 'nama', 'jenis', 'aktif'],
   libur: ['tanggal', 'keterangan'],
@@ -35,6 +36,9 @@ var JENIS_CUTI = ['Tahunan', 'Sakit', 'Alasan Penting', 'Melahirkan', 'Besar', '
 var CUTI_KALENDER = ['Melahirkan', 'Besar', 'Di Luar Tanggungan Negara'];
 var PENERIMA_AWAL = ['Sekdis', 'Kabid PAUD PNF', 'Kabid SD', 'Kabid SMP', 'Kabid Pembinaan DIKDAS',
   'Kasi Sarana Prasarana DIKDAS', 'Kasubag Umum dan Kepegawaian'];
+var KOP_AWAL = ['PEMERINTAH KABUPATEN SOLOK SELATAN', 'DINAS PENDIDIKAN',
+  'Jl. Poros 2 Jalur Depan Kantor Bupati, Jorong Timbulun, Padang Aro | Kode Pos : 27778',
+  'Telp : (0755)5830951 | Email : disdik@solselkab.go.id | Website : disdik.solselkab.go.id'];
 var MAKS_BERKAS = 1048576;
 var SEMUA = ['admin', 'petugas', 'fo', 'tamu'];
 
@@ -66,6 +70,9 @@ var AKSI = {
   'penerima.tambah': { peran: ['admin'], jalan: penerimaTambah },
   'penerima.ubah': { peran: ['admin'], jalan: penerimaUbah },
   'penerima.hapus': { peran: ['admin'], jalan: penerimaHapus },
+  'buku.isi': { peran: SEMUA, jalan: bukuIsi },
+  'buku.cek': { peran: SEMUA, jalan: bukuCek },
+  'kop.simpan': { peran: ['admin'], jalan: kopSimpan },
   'tahun.buka': { peran: ['admin'], jalan: tahunBuka },
   'tahun.kunci': { peran: ['admin'], jalan: tahunKunci },
   'log.daftar': { peran: ['admin'], jalan: logDaftar }
@@ -135,7 +142,14 @@ function tab(nama, kolom, buat) {
   var b = buku();
   var s = b.getSheetByName(nama);
   if (!s && buat) {
-    s = b.insertSheet(nama);
+    try {
+      s = b.insertSheet(nama);
+    } catch (err) {
+      // Tab dibuat proses lain setelah Sheet ini dibuka, jadi belum terlihat di sini.
+      s = SpreadsheetApp.openById(b.getId()).getSheetByName(nama);
+      if (!s) throw galat('Buku baru sedang disiapkan. Tekan simpan sekali lagi.', 'RAMAI');
+      return s;
+    }
     s.getRange(1, 1, s.getMaxRows(), kolom.length).setNumberFormat('@');
     s.getRange(1, 1, 1, kolom.length).setValues([kolom]).setFontWeight('bold');
     s.setFrozenRows(1);
@@ -357,7 +371,8 @@ function dataAwal(p, u) {
     kode: baca(tabKode(), KOLOM.kode).map(bersih),
     libur: baca(tabLibur(), KOLOM.libur).map(bersih),
     jenisCuti: JENIS_CUTI,
-    penerima: baca(tabPenerima(), KOLOM.penerima).map(function (x) { return x.nama; })
+    penerima: baca(tabPenerima(), KOLOM.penerima).map(function (x) { return x.nama; }),
+    kop: kop()
   };
 }
 
@@ -372,7 +387,7 @@ function namaTab(t) { return (masaUji(t) ? 'Uji ' : 'Surat ') + t; }
 function daftarTahun() {
   var kini = tahunKini();
   var ada = buku().getSheets().map(function (s) { return /^Surat (\d{4})$/.exec(s.getName()); })
-    .filter(Boolean).map(function (m) { return Number(m[1]); });
+    .filter(Boolean).map(function (m) { return Number(m[1]); }).filter(function (t) { return t <= kini; });
   if (ada.indexOf(kini) < 0) ada.push(kini);
   return ada.sort(function (a, b) { return b - a; });
 }
@@ -407,7 +422,7 @@ function tahunBuka(p, u) {
 function tahunKunci(p, u) {
   var t = Number(p.tahun);
   return denganKunci(function () {
-    prop().deleteProperty('BUKA_' + t);
+    if (bukaSampai(t)) prop().setProperty('BUKA_' + t, String(Date.now()));
     catat(u.username, 'Kunci buku ' + t, '');
     return {};
   });
@@ -503,7 +518,7 @@ function suratDaftar(p) {
   });
   return halaman(hasil, p.hal, function (r) {
     r.jenis = jenis[r.kode] || 'umum';
-    r.lama = lamaHari(r, r.jenis, libur);
+    r.lama = lamaHari(r, r.jenis, libur, r.tahun);
   });
 }
 
@@ -741,7 +756,8 @@ function agendaUnggah(p, u) {
 function agendaBerkas(p) {
   var r = cariAgenda(p).r;
   if (!r.berkas) throw galat('Scan surat ini belum diunggah.');
-  return { isi: Utilities.base64Encode(DriveApp.getFileById(r.berkas).getBlob().getBytes()) };
+  var blob = DriveApp.getFileById(r.berkas).getBlob();
+  return { isi: Utilities.base64Encode(blob.getBytes()), jenis: blob.getContentType() };
 }
 
 /* ---------- Lama hari ---------- */
@@ -752,8 +768,9 @@ function petaLibur() {
   return peta;
 }
 
-function lamaHari(r, jenis, libur) {
-  if (!r.mulai || !r.selesai) return '';
+// Buku sebelum 2027 ditampilkan apa adanya, tanpa hitungan lama hari.
+function lamaHari(r, jenis, libur, t) {
+  if (!r.mulai || !r.selesai || (t < TAHUN_MULAI && !masaUji(t))) return '';
   var satuHari = 86400000;
   var a = Date.parse(r.mulai + 'T00:00:00Z');
   var z = Date.parse(r.selesai + 'T00:00:00Z');
@@ -923,16 +940,193 @@ function logDaftar() {
   });
 }
 
+/* ---------- Buku rekap ---------- */
+
+function kop() { return JSON.parse(prop().getProperty('KOP') || 'null') || KOP_AWAL; }
+
+function kopSimpan(p, u) {
+  var baris = (Array.isArray(p.baris) ? p.baris : []).slice(0, 6).map(function (b) { return teks(b, 'Baris kop', 200); }).filter(Boolean);
+  if (baris.length < 2) throw galat('Kop berisi minimal nama pemerintah daerah dan nama dinas.');
+  return denganKunci(function () {
+    prop().setProperty('KOP', JSON.stringify(baris));
+    catat(u.username, 'Ubah kop surat', baris.join(' / '));
+    return {};
+  });
+}
+
+// Saat buku terakhir terkunci: 1 Januari, atau saat pembukaan sementara berakhir.
+function dikunciPada(t) {
+  var waktu = Math.max(Date.parse((t + 1) + '-01-01T00:00:00+07:00'), Number(prop().getProperty('BUKA_' + t) || 0));
+  return Utilities.formatDate(new Date(waktu), ZONA, 'yyyy-MM-dd HH:mm:ss');
+}
+
+function rekap(t, hanyaKode) {
+  if (daftarTahun().indexOf(t) < 0) throw galat('Buku tahun ini tidak ada.');
+  var terkunci = !tahunTerbuka(t);
+  var libur = petaLibur();
+  var perKode = {};
+  baca(tab(namaTab(t), KOLOM.surat), KOLOM.surat).forEach(function (r) {
+    if (hanyaKode && r.kode !== hanyaKode) return;
+    (perKode[r.kode] = perKode[r.kode] || []).push(r);
+  });
+  var bagian = baca(tabKode(), KOLOM.kode).filter(function (k) { return perKode[k.kode]; }).map(function (k) {
+    var baris = perKode[k.kode].sort(function (a, b) { return a.urut - b.urut; }).map(function (r) {
+      return [r.nomor, r.tanggal, r.pihak, r.penugas, r.perihal, r.tujuan, r.mulai, r.selesai, lamaHari(r, k.jenis, libur, t), r.status];
+    });
+    // Tanda dihitung dari isi, jadi QR lama tidak cocok lagi bila data berubah setelah dicetak.
+    return { kode: k.kode, nama: k.nama, jenis: k.kode === '800NT' ? 'tugas' : k.jenis, baris: baris,
+      tanda: terkunci ? tandaTangan('rekap:' + encodeURIComponent(JSON.stringify([t, k.kode, baris]))).slice(0, 20) : '' };
+  }).sort(function (a, b) { return a.kode < b.kode ? -1 : 1; });
+  return { tahun: t, terkunci: terkunci, dikunci: terkunci ? dikunciPada(t) : '', bagian: bagian };
+}
+
+function bukuIsi(p) { return rekap(Number(p.tahun), String(p.kode || '')); }
+
+function bukuCek(p) {
+  var hasil = rekap(Number(p.tahun), String(p.kode || '-'));
+  var b = hasil.bagian[0];
+  if (!b) throw galat('Rekap pada QR ini tidak ditemukan di SINUDIN.');
+  hasil.sah = !!b.tanda && samaPersis(String(p.tanda || ''), b.tanda);
+  return hasil;
+}
+
+/* ---------- Impor riwayat ---------- */
+
+var KOLOM_ASAL = {
+  pihak: ['PENERIMA', 'NAMA LENGKAP', 'YANG DITUGASKAN'], penugas: ['YANG MENUGASKAN'],
+  perihal: ['PERIHAL', 'TENTANG', 'DALAM RANGKA'], tujuan: ['TEMPAT TUJUAN', 'TEMPAT'],
+  mulai: ['TANGGAL MULAI', 'TANGGAL BERANGKAT'], selesai: ['TANGGAL SELESAI', 'TANGGAL KEMBALI'],
+  tanggal: ['TANGGAL SURAT', 'TANGGAL SK'], nomor: ['NOMOR SURAT', 'NOMOR LENGKAP SURAT'], nomor_urut: ['NOMOR URUT'],
+  asal: ['ASAL SURAT'], disposisi: ['DISPOSISI KEPADA'], berkas: ['UPLOAD SCAN SURAT'],
+  waktu: ['TIMESTAMP', 'STEMPEL WAKTU'], pembuat: ['EMAIL ADDRESS', 'ALAMAT EMAIL']
+};
+
+// Membaca satu Sheet lama. Sheet lama tidak pernah ditulis.
+function bacaAsal(id, namaTabAsal) {
+  var b = SpreadsheetApp.openById(id);
+  var zona = b.getSpreadsheetTimeZone();
+  var semua = namaTabAsal ? [b.getSheetByName(namaTabAsal)] : b.getSheets();
+  for (var i = 0; i < semua.length; i++) {
+    if (!semua[i] || semua[i].getLastRow() < 1) continue;
+    var rentang = semua[i].getDataRange();
+    var nilai = rentang.getValues();
+    var tampak = rentang.getDisplayValues();
+    var judul = tampak[0].map(function (x) { return x.trim().toUpperCase(); });
+    if (judul.indexOf('PERIHAL') < 0 && judul.indexOf('NOMOR SURAT') < 0) continue;
+    var letak = {};
+    Object.keys(KOLOM_ASAL).forEach(function (k) {
+      letak[k] = judul.reduce(function (ada, x, j) { return ada < 0 && KOLOM_ASAL[k].indexOf(x) >= 0 ? j : ada; }, -1);
+    });
+    return tampak.slice(1).map(function (baris, n) {
+      var o = { _baris: n + 2 };
+      Object.keys(letak).forEach(function (k) {
+        var j = letak[k];
+        if (j < 0) { o[k] = ''; return; }
+        var v = nilai[n + 1][j];
+        var tanggalAsli = Object.prototype.toString.call(v) === '[object Date]';
+        o[k] = tanggalAsli ? Utilities.formatDate(v, zona, k === 'waktu' ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd') : baris[j].replace(/^[\s=]+/, '').trim();
+      });
+      return o;
+    }).filter(function (o) { return o.pihak || o.perihal || o.tanggal || o.asal; });
+  }
+  throw new Error('Tab data tidak ditemukan di Sheet ' + id);
+}
+
+function asalKeSurat(o, kode, t, ke) {
+  var m = /^(\d{3})\/(\d+)\/(?:([A-Z]+)\/)?DISDIK\/(\d{4})$/.exec(o.nomor);
+  if (!m || m[1] + (m[3] || '') !== kode || Number(m[2]) !== ke) {
+    throw new Error('Rekap ' + kode + ' tahun ' + t + ' baris ' + o._baris + ': nomor "' + o.nomor + '" bukan urutan ke-' + ke + '. Tidak ada data yang diimpor.');
+  }
+  var nomor = o.nomor.slice(0, -4) + t; // tahun yang salah tulis mengikuti tahun buku
+  return {
+    kunci: 'riwayat-' + t + '-' + kode + '-' + ke, kode: kode, urut: ke, nomor: nomor, nomor_asli: nomor === o.nomor ? '' : o.nomor,
+    tanggal: o.tanggal, pihak: o.pihak, penugas: o.penugas, perihal: o.perihal, tujuan: o.tujuan, mulai: o.mulai, selesai: o.selesai,
+    status: 'Aktif', dibuat_oleh: o.pembuat, dibuat_pada: o.waktu
+  };
+}
+
+function tulisBanyak(s, kolom, daftar) {
+  if (!daftar.length) return;
+  if (daftar.length + 1 > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), daftar.length + 1 - s.getMaxRows());
+  s.getRange(2, 1, daftar.length, kolom.length).setNumberFormat('@').setValues(daftar.map(function (o) {
+    return kolom.map(function (k) { return o[k] === undefined || o[k] === null ? '' : String(o[k]); });
+  }));
+}
+
+function imporSurat(t, sumber) {
+  var jumlah = [];
+  var semua = Object.keys(sumber).sort().reduce(function (hasil, kode) {
+    var baris = bacaAsal(sumber[kode][0], sumber[kode][1]).map(function (o, i) { return asalKeSurat(o, kode, t, i + 1); });
+    jumlah.push(kode + '=' + baris.length);
+    return hasil.concat(baris);
+  }, []);
+  return denganKunci(function () {
+    var s = tab('Surat ' + t, KOLOM.surat, true);
+    if (s.getLastRow() > 1) return 'Surat ' + t + ' sudah pernah diimpor.';
+    tulisBanyak(s, KOLOM.surat, semua);
+    var pesan = 'Surat ' + t + ': ' + semua.length + ' surat. ' + jumlah.join(', ');
+    catat('sistem', 'Impor riwayat', pesan);
+    return pesan;
+  });
+}
+
+// Arsip dipasangkan ke nomor urut hanya bila tanggal dan asal/perihalnya cocok dengan tepat satu surat. Sisanya tetap masuk sebagai baris ARSIP.
+function imporMasuk(t, sumber) {
+  var sama = function (a, b) { a = a.toLowerCase().replace(/[^a-z0-9]/g, ''); return !!a && a === b.toLowerCase().replace(/[^a-z0-9]/g, ''); };
+  var id = function (tautan) { var m = /[-\w]{25,}/.exec(tautan); return m ? m[0] : ''; };
+  var jadi = function (o, agenda) {
+    return { kunci: 'riwayat-masuk-' + t + '-' + agenda, agenda: agenda, diterima: (o.waktu || o.tanggal).slice(0, 10), tanggal: o.tanggal, nomor: o.nomor,
+      asal: o.asal, perihal: o.perihal, disposisi: o.disposisi, berkas: id(o.berkas), status: 'Aktif', dibuat_oleh: o.pembuat, dibuat_pada: o.waktu };
+  };
+  var catatan = bacaAsal(sumber[0]).map(function (o) { return jadi(o, o.nomor_urut); });
+  var arsip = bacaAsal(sumber[1]);
+  var calon = arsip.map(function (a) {
+    var c = catatan.filter(function (x) { return x.tanggal === a.tanggal && (sama(x.asal, a.asal) || sama(x.perihal, a.perihal)); });
+    return c.length === 1 ? c[0] : null;
+  });
+  var sisa = [];
+  arsip.forEach(function (a, i) {
+    var x = calon[i];
+    if (!x || calon.filter(function (y) { return y === x; }).length > 1) { sisa.push(jadi(a, 'ARSIP-0' + (sisa.length + 1))); return; }
+    x.nomor = a.nomor; x.disposisi = a.disposisi; x.berkas = id(a.berkas);
+  });
+  return denganKunci(function () {
+    var s = tab('Masuk ' + t, KOLOM.agenda, true);
+    if (s.getLastRow() > 1) return 'Surat masuk ' + t + ' sudah pernah diimpor.';
+    tulisBanyak(s, KOLOM.agenda, sisa.concat(catatan));
+    var pesan = 'Surat masuk ' + t + ': ' + catatan.length + ' catatan, ' + (arsip.length - sisa.length) + ' arsip terpasang, ' + sisa.length + ' arsip berdiri sendiri';
+    catat('sistem', 'Impor riwayat', pesan);
+    return pesan;
+  });
+}
+
+// Mengimpor tahun yang sudah selesai dan belum pernah diimpor. Aman dijalankan berulang. Alamat Sheet lama ada di berkas Sumber.gs.
+function imporRiwayat() {
+  if (typeof SUMBER === 'undefined') return;
+  var kerja = function (jenis, daftar, jalan) {
+    Object.keys(daftar).map(Number).filter(function (t) { return t < tahunKini() && t < TAHUN_MULAI; }).forEach(function (t) {
+      var kunci = 'IMPOR_' + jenis + '_' + t;
+      if (prop().getProperty(kunci)) return;
+      console.log(jalan(t, daftar[t]));
+      prop().setProperty(kunci, sekarang());
+    });
+  };
+  kerja('SURAT', SUMBER, imporSurat);
+  kerja('MASUK', typeof SUMBER_MASUK === 'undefined' ? {} : SUMBER_MASUK, imporMasuk);
+}
+
 /* ---------- Pemicu otomatis ---------- */
 
 // Berjalan setiap dini hari: membuka buku tahun baru, cadangan akhir tahun, dan cadangan mingguan.
 function tugasHarian() {
   denganKunci(function () {
     var t = tahunKini();
-    if (t >= TAHUN_MULAI) {
-      tab(namaTab(t), KOLOM.surat, true);
-      tab(tabAgenda(t), KOLOM.agenda, true);
-    }
+    // Buku tahun depan disiapkan sejak Desember, agar input pertama 1 Januari tidak berebut membuat tab.
+    [t, sekarang().slice(5, 7) === '12' ? t + 1 : t].forEach(function (x) {
+      if (x < TAHUN_MULAI) return;
+      tab('Surat ' + x, KOLOM.surat, true);
+      tab('Masuk ' + x, KOLOM.agenda, true);
+    });
     var p = prop();
     if (t > TAHUN_MULAI && p.getProperty('CADANGAN_TAHUN') !== String(t - 1)) {
       cadangkan('SINUDIN - Cadangan akhir tahun ' + (t - 1));
@@ -946,6 +1140,7 @@ function tugasHarian() {
       p.setProperty('DAFTAR_CADANGAN', JSON.stringify(daftar));
     }
   });
+  imporRiwayat(); // terakhir, agar kegagalan impor tidak menghambat pembukaan tahun baru
 }
 
 function cadangkan(nama) {

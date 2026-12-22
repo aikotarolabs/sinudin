@@ -31,7 +31,8 @@ const pilih = (name, daftar, nilai, lain) => {
   return el;
 };
 
-const tgl = (t, bulan = 'short') => t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
+// Tanggal riwayat yang salah tulis di Sheet lama ditampilkan apa adanya.
+const tgl = (t, bulan = 'short') => t && !/^\d{4}-\d\d-\d\d/.test(t) ? t : t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
 const HAK_CIPTA = '\u00a9 2023\u20132027 Dinas Pendidikan Kabupaten Solok Selatan';
 const PERAN = { admin: 'Admin', petugas: 'Petugas', fo: 'Front office', tamu: 'Tamu pemeriksa' };
 const KELOMPOK = { Dinas: 'Dinas Pendidikan', PTK: 'Pendidik dan Tenaga Kependidikan' };
@@ -364,19 +365,21 @@ function halamanSurat(main) {
     kepala: ['Nomor surat', 'Tanggal', 'Penerima / nama', 'Perihal'],
     baris: (b, muat) => barisSurat(b, () => rincian(b, muat), b.nomor,
       h('td', { class: 'tgl' }, tgl(b.tanggal)), h('td', {}, b.pihak),
-      h('td', {}, ringkas(b), b.mulai && h('div', { class: 'redup kecil' }, `${tgl(b.mulai)} sampai ${tgl(b.selesai)}, ${b.lama} hari`)))
+      h('td', {}, ringkas(b), b.mulai && h('div', { class: 'redup kecil' }, `${tgl(b.mulai)} sampai ${tgl(b.selesai)}${b.lama === '' ? '' : `, ${b.lama} hari`}`)))
   });
 }
 
+const dibuat = b => [tgl(b.dibuat_pada), b.dibuat_oleh && `oleh ${b.dibuat_oleh}`].filter(Boolean).join(' ');
+
 function rincian(b, segarkan) {
   const kode = D.kode.find(k => k.kode === b.kode) || { kode: b.kode, nama: '', jenis: b.jenis };
-  const label = { sk: ['', 'Tentang'], cuti: ['Nama pegawai', ''], perjadin: ['Yang ditugaskan', 'Dalam rangka'] }[b.jenis] || ['Penerima', 'Perihal'];
+  const label = { sk: ['', 'Tentang'], cuti: ['Nama pegawai', ''], perjadin: ['Yang ditugaskan', 'Dalam rangka'] }[b.jenis] || [b.penugas ? 'Yang ditugaskan' : 'Penerima', 'Perihal'];
   const data = [
-    ['Kode', `${kode.kode} ${kode.nama}`], ['Tanggal', tgl(b.tanggal, 'long')], [label[0], b.pihak], [label[1], b.perihal],
+    ['Kode', `${kode.kode} ${kode.nama}`], ['Tanggal', tgl(b.tanggal, 'long')], [label[0], b.pihak], ['Yang menugaskan', b.penugas], [label[1], b.perihal],
     ['Kelompok', KELOMPOK[b.kelompok]], ['Jenis cuti', b.jenis_cuti], ['Tujuan', b.tujuan],
     ['Waktu', b.mulai && `${tgl(b.mulai, 'long')} sampai ${tgl(b.selesai, 'long')}`], ['Lama', b.lama !== '' && `${b.lama} hari`],
-    ['Status', b.status === 'Batal' ? `Batal: ${b.alasan}` : b.status], ['Dibuat', `${tgl(b.dibuat_pada)} oleh ${b.dibuat_oleh}`],
-    ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`]
+    ['Status', b.status === 'Batal' ? `Batal: ${b.alasan}` : b.status], ['Dibuat', dibuat(b)],
+    ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`], ['Nomor di Sheet lama', b.nomor_asli]
   ].filter(([k, v]) => k && v);
   const terbuka = !D.tahun.find(t => t.tahun === b.tahun)?.terkunci;
   const kunci = { tahun: b.tahun, kunci: b.kunci };
@@ -522,7 +525,7 @@ function rincianAgenda(b, segarkan) {
   const data = [
     ['Diterima', tgl(b.diterima, 'long')], ['Tanggal surat', tgl(b.tanggal, 'long')], ['Nomor surat', b.nomor || 'Tanpa nomor'], ['Asal surat', b.asal], ['Perihal', b.perihal],
     ['Disposisi', b.disposisi ? b.disposisi.split('; ').map(n => h('div', {}, n)) : 'Belum ada'], ['Scan', b.berkas ? 'Sudah diunggah' : 'Belum ada'],
-    ['Status', aktif ? 'Aktif' : `Batal: ${b.alasan}`], ['Dicatat', `${tgl(b.dibuat_pada)} oleh ${b.dibuat_oleh}`],
+    ['Status', aktif ? 'Aktif' : `Batal: ${b.alasan}`], ['Dicatat', dibuat(b)],
     ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`]
   ].filter(([, v]) => v);
 

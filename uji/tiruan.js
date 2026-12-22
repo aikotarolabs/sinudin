@@ -13,6 +13,7 @@ module.exports = function buatServer() {
     getName() { return this.nama; }
     getMaxRows() { return this.maks; }
     getLastRow() { return this.isi.length; }
+    getDataRange() { return this.getRange(1, 1, Math.max(1, this.isi.length), Math.max(1, ...this.isi.map(b => b.length))); }
     setFrozenRows() {}
     insertRowsAfter(_, n) { this.maks += n; }
     deleteRow(b) { this.isi.splice(b - 1, 1); this.maks--; }
@@ -22,6 +23,7 @@ module.exports = function buatServer() {
       const r = {
         setNumberFormat: () => r, setFontWeight: () => r,
         getValues: () => Array.from({ length: nb }, (_, i) => Array.from({ length: nk }, (_, j) => s.isi[b - 1 + i]?.[k - 1 + j] ?? '')),
+        getDisplayValues: () => r.getValues().map(b => b.map(x => x instanceof Date ? `${x.getUTCDate()}/${x.getUTCMonth() + 1}/${x.getUTCFullYear()}` : String(x))),
         setValues(v) {
           if (!keadaan.terkunci && !keadaan.memasang) throw new Error('Menulis tanpa kunci');
           if (v.length !== nb || v.some(x => x.length !== nk)) throw new Error('Ukuran data tidak cocok');
@@ -39,7 +41,8 @@ module.exports = function buatServer() {
     const lembar = [];
     return {
       getSheetByName: n => lembar.find(l => l.nama === n) || null,
-      insertSheet: n => { const l = new Lembar(n); lembar.push(l); return l; },
+      getId: () => 'a', getSpreadsheetTimeZone: () => 'Asia/Jakarta',
+      insertSheet: n => { if (lembar.some(l => l.nama === n)) throw new Error('Sudah ada'); const l = new Lembar(n); lembar.push(l); return l; },
       getSheets: () => lembar
     };
   };
@@ -69,11 +72,11 @@ module.exports = function buatServer() {
     }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
-      formatDate: d => new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' '),
+      formatDate: (d, z, pola) => new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, pola.length).replace('T', ' '),
       computeHmacSha256Signature: (isi, k) => crypto.createHmac('sha256', k).update(isi).digest(),
       base64EncodeWebSafe: web,
       base64DecodeWebSafe: t => Buffer.from(t, 'base64url'),
-      newBlob: (b, tipe, nama) => ({ nama, getBytes: () => b, getDataAsString: () => b.toString() }),
+      newBlob: (b, tipe, nama) => ({ nama, getBytes: () => b, getContentType: () => tipe, getDataAsString: () => b.toString() }),
       base64Decode: t => [...Buffer.from(t, 'base64')].map(x => x > 127 ? x - 256 : x), // Apps Script memakai bita bertanda
       base64Encode: b => Buffer.from(b).toString('base64')
     },
@@ -91,8 +94,13 @@ module.exports = function buatServer() {
   keadaan.memasang = true;
   konteks.siapkan();
   keadaan.memasang = false;
+  // Sheet lama buatan sendiri untuk menguji impor.
+  const sheetLama = (id, tab, baris) => {
+    const b = keadaan.buku[id] ||= bukuBaru();
+    b.insertSheet(tab).isi = baris;
+  };
   return {
-    keadaan, konteks,
+    keadaan, konteks, sheetLama,
     kirim: (aksi, data, token) => JSON.parse(konteks.doPost({ postData: { contents: JSON.stringify({ aksi, data, token }) } }))
   };
 };
