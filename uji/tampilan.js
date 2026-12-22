@@ -105,7 +105,15 @@ const folder = process.argv[2] || '.';
     await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByRole('heading', { name: 'Surat keluar' }).waitFor(); await p.getByLabel('Tahun', { exact: true }).selectOption('2026'); await p.getByLabel('Kode surat').selectOption('090'); await p.getByText('45 surat, halaman').waitFor();
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ubah isi' }).click(); await p.getByLabel('Yang ditugaskan').waitFor(); await foto('13-ubah-tahun-lalu');
     await p.getByLabel('Yang ditugaskan').fill('Pegawai Benar'); await p.getByRole('button', { name: 'Simpan perubahan' }).click(); await p.getByRole('cell', { name: 'Pegawai Benar' }).waitFor();
-    await p.getByLabel('Kode surat').selectOption(''); await p.getByLabel('Tahun', { exact: true }).selectOption('2027');
+
+    // Nomor halaman per sepuluh dan jumlah baris.
+    await p.getByLabel('Kode surat').selectOption(''); await p.getByText('445 surat, halaman 1 dari 18').waitFor(); assert.equal(await p.locator('tbody tr').count(), 25);
+    const angka = () => p.locator('.angka button').allTextContents();
+    assert.deepEqual([(await angka()).join(), await p.getByRole('button', { name: 'Mundur' }).isDisabled()], ['1,2,3,4,5,6,7,8,9,10', true]); await p.locator('.halaman').scrollIntoViewIfNeeded(); await foto('14-halaman');
+    await p.getByRole('button', { name: 'Halaman 10', exact: true }).click(); await p.getByText('halaman 10 dari 18').waitFor(); await p.getByRole('button', { name: 'Maju' }).click(); await p.getByText('halaman 11 dari 18').waitFor(); assert.equal((await angka()).join(), '11,12,13,14,15,16,17,18');
+    await p.getByRole('button', { name: 'Sepuluh halaman sebelumnya' }).click(); await p.getByText('halaman 1 dari 18').waitFor(); await p.getByRole('button', { name: 'Sepuluh halaman berikutnya' }).click(); await p.getByText('halaman 11 dari 18').waitFor();
+    await p.getByLabel('Lihat').selectOption('100'); await p.getByText('halaman 1 dari 5').waitFor(); assert.equal(await p.locator('tbody tr').count(), 100); await p.getByLabel('Lihat').selectOption('25');
+    await p.getByLabel('Tahun', { exact: true }).selectOption('2027');
 
 
     const hp = await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
@@ -120,6 +128,7 @@ const folder = process.argv[2] || '.';
     await q.getByLabel('Username').fill('admin'); await q.getByLabel('Password').fill('sandi-uji-1'); await q.getByRole('button', { name: 'Masuk' }).click();
     await q.getByRole('link', { name: 'Buat nomor' }).click(); await q.locator('.baru li').first().waitFor(); await foto('hp3-kode', q);
     await q.locator('.kode button', { hasText: '090' }).click(); await foto('hp4-perjadin', q);
+    await q.getByRole('link', { name: 'Surat keluar' }).click(); await q.getByLabel('Tahun', { exact: true }).selectOption('2026'); await q.getByText('halaman 1 dari 18').waitFor(); await q.locator('.nomor-halaman').scrollIntoViewIfNeeded(); await q.mouse.wheel(0, 400); await foto('hp8-halaman', q);
     for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'buku', 'atur', 'atur=kode', 'atur=buku', 'atur=disposisi', 'atur=libur', 'atur=catatan', 'cek=2026.850.x']) {
       await q.setViewportSize({ width: lebar, height: 740 }); await q.evaluate(x => { location.hash = x; }, hal); await q.waitForTimeout(150);
       assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hal} melebar di ${lebar}`);
@@ -128,7 +137,7 @@ const folder = process.argv[2] || '.';
     await p.evaluate(() => { window.print = () => { window.sudahCetak = true; }; });
     await p.getByRole('link', { name: 'Buku rekap' }).click(); await p.getByLabel('Tahun buku').selectOption('2026'); await p.getByText('terkunci sejak').waitFor();
     await p.getByRole('button', { name: 'Cetak seluruh buku' }).click(); await p.waitForFunction(() => window.sudahCetak);
-    assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('#cetak .kop').length, document.querySelectorAll('#cetak .akhir svg').length, document.querySelectorAll('#cetak tbody tr').length]), [3, 3, 249]);
+    assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('#cetak .kop').length, document.querySelectorAll('#cetak .akhir svg').length, document.querySelectorAll('#cetak tbody tr').length]), [3, 3, 449]);
     await p.pdf({ path: `${folder}/buku.pdf`, preferCSSPageSize: true });
     const qr = await p.evaluate(async () => tautCek(2026, (await minta('buku.isi', { tahun: 2026, kode: '850' })).bagian[0]));
     await p.evaluate(x => { location.href = x; }, qr); await p.getByText('Cetakan ini asli').waitFor();

@@ -9,7 +9,7 @@ const lalu = new Date(s.keadaan.sekarang ?? Date.now()).getFullYear() - 1;
 const hari = n => new Date(Date.UTC(lalu, 0, 5 + n % 340, 3));
 const contoh = (n, judul, baris) => [[...judul, 'NOMOR SURAT'], ...Array.from({ length: n }, (_, i) => baris(i))];
 const panjang = 'Permohonan rekomendasi pencairan dana bantuan operasional satuan pendidikan anak usia dini tahap kedua beserta kelengkapan laporan pertanggungjawaban';
-s.sheetLama('c420', 'F', contoh(140, ['TANGGAL SURAT', 'PENERIMA', 'PERIHAL'], i => [hari(i * 2), 'Kepala UPT SDN ' + (i + 1), i % 7 ? 'Undangan rapat koordinasi' : panjang, `420/0${i + 1}/DISDIK/${lalu}`]));
+s.sheetLama('c420', 'F', contoh(340, ['TANGGAL SURAT', 'PENERIMA', 'PERIHAL'], i => [hari(i * 2), 'Kepala UPT SDN ' + (i + 1), i % 7 ? 'Undangan rapat koordinasi' : panjang, `420/0${i + 1}/DISDIK/${lalu}`]));
 s.sheetLama('c850', 'F', contoh(60, ['TANGGAL SURAT', 'NAMA LENGKAP', 'TANGGAL MULAI', 'TANGGAL SELESAI'], i => [hari(i), 'Pegawai Contoh ' + (i + 1), hari(i + 1), hari(i + 4), `850/0${i + 1}/DISDIK/${lalu}`]));
 s.sheetLama('c090', 'F', contoh(45, ['YANG DITUGASKAN', 'DALAM RANGKA', 'TEMPAT TUJUAN', 'TANGGAL BERANGKAT', 'TANGGAL KEMBALI'], i => ['Pegawai Contoh ' + (i + 1) + ' dan kawan-kawan', panjang, 'Aula Kantor Bupati Solok Selatan', hari(i), hari(i + 2), `090/0${i + 1}/DISDIK/${lalu}`]));
 s.konteks.SUMBER = { [lalu]: { '090': ['c090'], 420: ['c420'], 850: ['c850'] } };

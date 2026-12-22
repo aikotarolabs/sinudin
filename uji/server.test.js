@@ -288,6 +288,8 @@ test('halaman daftar dan kode baru', () => {
   for (let i = 0; i < 60; i++) ya('surat.buat', umum({ kode: '430' }), admin);
   const h = ya('surat.daftar', { tahun: 2027, kode: '430', hal: 2 }, admin);
   assert.deepEqual([h.jumlah, h.baris.length, h.baris.at(-1).nomor], [60, 10, '430/01/DISDIK/2027']);
+  const per = n => { const r = ya('surat.daftar', { tahun: 2027, kode: '430', hal: 1, per: n }, admin); return [r.perHalaman, r.baris.length]; };
+  assert.deepEqual([per(25), per('75'), per(100000)], [[25, 25], [75, 60], [50, 50]]);
 });
 
 const masuk = lain => ({ kunci: crypto.randomUUID(), diterima: '2027-03-01', tanggal: '2027-02-26', nomor: '000/12/SETDA', asal: 'Sekretariat Daerah', perihal: 'Undangan rapat', ...lain });
