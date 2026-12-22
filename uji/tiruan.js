@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 
 module.exports = function buatServer() {
-  const keadaan = { sekarang: null, terkunci: false, prop: {}, buku: {}, salinan: [], berkas: {}, ingatan: {}, pemicu: [], log: [] };
+  const keadaan = { sekarang: null, terkunci: false, prop: {}, buku: {}, salinan: [], berkas: {}, ingatan: {}, pemicu: [], log: [], letak: {} };
   const kini = () => keadaan.sekarang ?? Date.now();
   class Tanggal extends Date {
     constructor(...a) { a.length ? super(...a) : super(kini()); }
@@ -50,7 +50,9 @@ module.exports = function buatServer() {
     getId: () => id, getBlob: () => blob, getSize: () => blob.getBytes().length, getMimeType: () => blob.getContentType(),
     setTrashed: () => { delete keadaan.berkas[id]; }, makeCopy: (n, f) => berkasBaru((f ? f.getId() + '/' : '') + n, blob)
   };
+  const pindah = id => f => { keadaan.letak[id] = f.getId(); };
   const folder = nama => ({
+    moveTo: pindah(nama), getUrl: () => 'https://drive/' + nama,
     getId: () => nama, createFolder: n => folder(nama + '/' + n),
     createFile: blob => berkasBaru(nama + '/' + blob.nama + '#' + crypto.randomUUID(), blob),
     setTrashed: () => { Object.keys(keadaan.berkas).filter(k => k.startsWith(nama + '/')).forEach(k => delete keadaan.berkas[k]); }
@@ -108,12 +110,13 @@ module.exports = function buatServer() {
     CacheService: { getScriptCache: () => ({ get: k => keadaan.ingatan[k] ?? null, put: (k, v) => { keadaan.ingatan[k] = v; } }) },
     UrlFetchApp: { fetch: ambilUrl },
     ScriptApp: {
-      getOAuthToken: () => 'token-uji',
+      getOAuthToken: () => 'token-uji', getScriptId: () => 'skrip',
       getProjectTriggers: () => keadaan.pemicu.map(n => ({ getHandlerFunction: () => n })),
       newTrigger: n => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => keadaan.pemicu.push(n) }) }) }) })
     },
     DriveApp: { getStorageUsed: () => 3.2e9, getStorageLimit: () => 16106127360, getFolderById: folder, createFolder: folder, getFileById: id => keadaan.berkas[id] || ({
-      makeCopy: n => { keadaan.salinan.push(n); return { getId: () => n }; },
+      moveTo: pindah(id),
+      makeCopy: (n, f) => { keadaan.salinan.push(n); keadaan.letak[n] = f.getId(); return { getId: () => n }; },
       setTrashed: () => { keadaan.salinan = keadaan.salinan.filter(n => n !== id); }
     }) }
   });

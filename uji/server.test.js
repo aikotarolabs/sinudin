@@ -207,6 +207,15 @@ test('siapkan mengangkat admin pertama dari pemasangan lama, satu kali saja', ()
   assert.deepEqual(ya('akun.daftar', {}, admin).map(a => a.peran), ['super', 'admin']);
 });
 
+test('berkas aplikasi berkumpul di satu folder Drive, termasuk cadangan', () => {
+  const { keadaan, konteks } = siap();
+  keadaan.prop.FOLDER_BERKAS = 'berkas-lama';
+  konteks.siapkan(); konteks.tugasHarian();
+  const f = 'SINUDIN WEB APP';
+  assert.deepEqual({ ...keadaan.letak }, { a: f, skrip: f, 'berkas-lama': f, 'SINUDIN - Cadangan 2027-03-01': f });
+  assert.equal(keadaan.prop.FOLDER_BERKAS, 'berkas-lama');
+});
+
 test('buku terkunci: hanya super admin, alasan wajib, riwayat lama tidak kehilangan isian', () => {
   const s = siap('2026-12-23T09:00:00'); lama(s); s.konteks.imporRiwayat();
   const adm = s.orang('kepala', 'admin');
@@ -428,7 +437,7 @@ test('berkas surat keluar: unggah, ganti, ambil, dan penyaring', () => {
   tidak('surat.berkas', a, tamu, /belum diunggah/); tidak('surat.unggah', { ...a, isi: pdf('x') }, tamu, /hak/);
   tidak('surat.unggah', { ...a, isi: Buffer.from('<html>').toString('base64') }, petugas, /PDF/);
   ya('surat.unggah', { ...a, isi: pdf('satu') }, petugas); ya('surat.unggah', { ...a, isi: pdf('dua') }, petugas);
-  assert.deepEqual(Object.keys(keadaan.berkas).map(k => k.split('#')[0]), ['SINUDIN - Berkas Surat/Surat keluar 2027/420/420-01-DISDIK-2027.pdf']);
+  assert.deepEqual(Object.keys(keadaan.berkas).map(k => k.split('#')[0]), ['SINUDIN WEB APP/SINUDIN - Berkas Surat/Surat keluar 2027/420/420-01-DISDIK-2027.pdf']);
   assert.equal(ya('surat.berkas', a, tamu).isi, pdf('dua'));
   assert.deepEqual(ya('surat.daftar', { tahun: 2027 }, tamu).baris.map(x => x.berkas), ['', 'ya']);
   assert.deepEqual(ya('surat.daftar', { tahun: 2027, belum: 'berkas' }, tamu).baris.map(x => x.kunci), [b.kunci]);

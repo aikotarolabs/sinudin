@@ -261,6 +261,7 @@ function siapkan() {
   } else {
     console.log('SINUDIN sudah siap.');
   }
+  rapikanDrive();
 }
 
 function statusAplikasi() {
@@ -786,7 +787,22 @@ function folderAnak(kunci, nama, induk) {
   return f;
 }
 
-function folderInduk() { return folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat'); }
+function folderAplikasi() { return folderAnak('FOLDER_APLIKASI', 'SINUDIN WEB APP'); }
+function folderInduk() { return folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat', folderAplikasi()); }
+
+// Hanya berkas buatan aplikasi ini yang dipindahkan. ID-nya tetap, jadi tautan dan data tidak berubah.
+function rapikanDrive() {
+  var p = prop();
+  var f = folderAplikasi();
+  var pindah = function (benda) {
+    try { benda().moveTo(f); } catch (err) { console.error('Tidak dapat dipindahkan ke folder aplikasi: ' + err); }
+  };
+  [p.getProperty('SHEET_ID'), ScriptApp.getScriptId()].concat(JSON.parse(p.getProperty('DAFTAR_CADANGAN') || '[]')).forEach(function (id) {
+    pindah(function () { return DriveApp.getFileById(id); });
+  });
+  if (p.getProperty('FOLDER_BERKAS')) pindah(folderInduk);
+  console.log('Folder aplikasi: ' + f.getUrl());
+}
 function folderMasuk(t) { return folderAnak('FOLDER_MASUK_' + t, 'Surat masuk ' + t, folderInduk()); }
 function folderKeluar(t, kode) {
   return folderAnak('FOLDER_KELUAR_' + t + '_' + kode, kode, folderAnak('FOLDER_KELUAR_' + t, 'Surat keluar ' + t, folderInduk()));
@@ -1372,5 +1388,5 @@ function tugasHarian() {
 
 function cadangkan(nama) {
   SpreadsheetApp.flush();
-  return DriveApp.getFileById(prop().getProperty('SHEET_ID')).makeCopy(nama).getId();
+  return DriveApp.getFileById(prop().getProperty('SHEET_ID')).makeCopy(nama, folderAplikasi()).getId();
 }
