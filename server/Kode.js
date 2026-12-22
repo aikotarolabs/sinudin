@@ -14,7 +14,7 @@ var BARIS_PER_HALAMAN = 50;
 var KOLOM = {
   surat: ['kunci', 'kode', 'urut', 'nomor', 'tanggal', 'pihak', 'perihal', 'tujuan', 'mulai', 'selesai',
     'kelompok', 'jenis_cuti', 'status', 'alasan', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada',
-    'penugas', 'nomor_asli'],
+    'penugas', 'nomor_asli', 'berkas'],
   akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai'],
   kode: ['kode', 'nama', 'jenis', 'aktif'],
   libur: ['tanggal', 'keterangan'],
@@ -40,6 +40,8 @@ var KOP_AWAL = ['PEMERINTAH KABUPATEN SOLOK SELATAN', 'DINAS PENDIDIKAN',
   'Jl. Poros 2 Jalur Depan Kantor Bupati, Jorong Timbulun, Padang Aro | Kode Pos : 27778',
   'Telp : (0755)5830951 | Email : disdik@solselkab.go.id | Website : disdik.solselkab.go.id'];
 var MAKS_BERKAS = 1048576;
+var MAKS_BERKAS_SK = 100 * 1048576;
+var POTONGAN = 2 * 1048576; // berkas besar dikirim dan diambil per potongan, wajib kelipatan 256 KB
 var SEMUA = ['admin', 'petugas', 'fo', 'tamu'];
 
 // Setiap aksi wajib menyebut perannya. Aksi tanpa peran dapat dipanggil tanpa login.
@@ -54,6 +56,9 @@ var AKSI = {
   'surat.kelompok': { peran: ['admin', 'petugas', 'fo'], jalan: suratKelompok },
   'surat.ubah': { peran: ['admin'], jalan: suratUbah },
   'surat.status': { peran: ['admin'], jalan: suratStatus },
+  'surat.unggah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggah },
+  'surat.unggahBesar': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggahBesar },
+  'surat.berkas': { peran: SEMUA, jalan: suratBerkas },
   'agenda.daftar': { peran: SEMUA, jalan: agendaDaftar },
   'agenda.berkas': { peran: SEMUA, jalan: agendaBerkas },
   'agenda.buat': { peran: ['admin', 'fo'], jalan: agendaBuat },
@@ -70,6 +75,8 @@ var AKSI = {
   'penerima.tambah': { peran: ['admin'], jalan: penerimaTambah },
   'penerima.ubah': { peran: ['admin'], jalan: penerimaUbah },
   'penerima.hapus': { peran: ['admin'], jalan: penerimaHapus },
+  'berkas.ringkas': { peran: ['admin'], jalan: berkasRingkas },
+  'berkas.lepas': { peran: ['admin'], jalan: berkasLepas },
   'buku.isi': { peran: SEMUA, jalan: bukuIsi },
   'buku.cek': { peran: SEMUA, jalan: bukuCek },
   'kop.simpan': { peran: ['admin'], jalan: kopSimpan },
@@ -510,6 +517,7 @@ function suratDaftar(p) {
     if (!t) throw galat('Pilih tahun.');
     baca(tab(namaTab(t), KOLOM.surat), KOLOM.surat).reverse().forEach(function (r) {
       if (p.kode && r.kode !== p.kode) return;
+      if (p.belum && (r.status === 'Batal' || r.berkas)) return;
       var isi = [r.nomor, r.pihak, r.perihal, r.tujuan].join(' ').toLowerCase();
       if (!kata.every(function (w) { return isi.indexOf(w) >= 0; })) return;
       r.tahun = t;
@@ -519,6 +527,7 @@ function suratDaftar(p) {
   return halaman(hasil, p.hal, function (r) {
     r.jenis = jenis[r.kode] || 'umum';
     r.lama = lamaHari(r, r.jenis, libur, r.tahun);
+    r.berkas = keadaanBerkas(r.berkas);
   });
 }
 
@@ -546,9 +555,9 @@ function suratKelompok(p) {
   return { kelompok: '' };
 }
 
-function cariSurat(p) {
+function cariSurat(p, untukBerkas) {
   var t = Number(p.tahun);
-  wajibTerbuka(t);
+  if (!untukBerkas) wajibTerbuka(t);
   var s = tab(namaTab(t), KOLOM.surat);
   var r = baca(s, KOLOM.surat).filter(function (x) { return x.kunci === p.kunci; })[0];
   if (!r) throw galat('Surat tidak ditemukan.');
@@ -655,8 +664,7 @@ function agendaDaftar(p) {
       hasil.push(r);
     });
   });
-  // Id berkas Drive tidak dikirim ke browser, cukup ada atau tidaknya.
-  return halaman(hasil, p.hal, function (r) { r.berkas = r.berkas ? 'ya' : ''; });
+  return halaman(hasil, p.hal, function (r) { r.berkas = keadaanBerkas(r.berkas); });
 }
 
 function cariAgenda(p) {
@@ -724,7 +732,10 @@ function agendaStatus(p, u) {
   });
 }
 
-/* ---------- Berkas surat masuk ---------- */
+/* ---------- Berkas ---------- */
+
+// Id berkas Drive tidak dikirim ke browser, cukup keadaannya.
+function keadaanBerkas(b) { return !b ? '' : b.indexOf('DILEPAS') === 0 ? 'dilepas' : 'ya'; }
 
 function folderAnak(kunci, nama, induk) {
   var id = prop().getProperty(kunci);
@@ -734,30 +745,181 @@ function folderAnak(kunci, nama, induk) {
   return f;
 }
 
-function agendaUnggah(p, u) {
-  var isi = String(p.isi || '');
-  if (isi.length > Math.ceil(MAKS_BERKAS / 3) * 4) throw galat('Berkas lebih dari 1 MB.');
+function folderInduk() { return folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat'); }
+function folderMasuk(t) { return folderAnak('FOLDER_MASUK_' + t, 'Surat masuk ' + t, folderInduk()); }
+function folderKeluar(t, kode) {
+  return folderAnak('FOLDER_KELUAR_' + t + '_' + kode, kode, folderAnak('FOLDER_KELUAR_' + t, 'Surat keluar ' + t, folderInduk()));
+}
+function namaBerkas(nomor) { return nomor.replace(/\//g, '-') + '.pdf'; }
+
+function bacaPdf(isi, awal, maks) {
+  isi = String(isi || '');
+  if (isi.length > Math.ceil(maks / 3) * 4) throw galat('Berkas lebih dari 1 MB.');
   var bita = Utilities.base64Decode(isi);
-  if (bita.length > MAKS_BERKAS) throw galat('Berkas lebih dari 1 MB.');
-  if ([37, 80, 68, 70].some(function (b, i) { return bita[i] !== b; })) throw galat('Berkas harus berupa PDF atau foto.');
+  if (bita.length > maks) throw galat('Berkas lebih dari 1 MB.');
+  if (awal && [37, 80, 68, 70].some(function (b, i) { return bita[i] !== b; })) throw galat('Berkas harus berupa PDF atau foto.');
+  return bita;
+}
+
+function buangBerkas(id) {
+  if (keadaanBerkas(id) !== 'ya') return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (err) { console.error('Berkas lama tidak dapat dibuang: ' + err); }
+}
+
+function kirimBerkas(r, p) {
+  var b = keadaanBerkas(r.berkas);
+  if (!b) throw galat('Scan surat ini belum diunggah.');
+  if (b === 'dilepas') throw galat('Berkas surat ini sudah diarsipkan di luar SINUDIN.');
+  var f = DriveApp.getFileById(r.berkas);
+  var ukuran = f.getSize();
+  if (ukuran <= POTONGAN) {
+    var blob = f.getBlob();
+    return { isi: Utilities.base64Encode(blob.getBytes()), jenis: blob.getContentType(), ukuran: ukuran };
+  }
+  var dari = Math.max(0, Math.floor(Number(p.dari)) || 0);
+  if (dari >= ukuran) throw galat('Bagian berkas tidak ditemukan.');
+  var jawab = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(r.berkas) + '?alt=media', {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + dari + '-' + (Math.min(dari + POTONGAN, ukuran) - 1) },
+    muteHttpExceptions: true
+  });
+  if (jawab.getResponseCode() !== 206) throw new Error('Drive menjawab ' + jawab.getResponseCode() + ' saat berkas diambil');
+  return { isi: Utilities.base64Encode(jawab.getContent()), jenis: f.getMimeType(), ukuran: ukuran };
+}
+
+function agendaUnggah(p, u) {
+  var bita = bacaPdf(p.isi, true, MAKS_BERKAS);
   return denganKunci(function () {
     var c = cariAgenda(p);
     wajibBolehMenyusul(c.t);
-    var folder = folderAnak('FOLDER_MASUK_' + c.t, 'Surat masuk ' + c.t, folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat'));
     var lama = c.r.berkas;
-    c.r.berkas = folder.createFile(Utilities.newBlob(bita, 'application/pdf', 'Surat masuk ' + c.r.agenda + ' - ' + c.t + '.pdf')).getId();
+    c.r.berkas = folderMasuk(c.t).createFile(Utilities.newBlob(bita, 'application/pdf', 'Surat masuk ' + c.r.agenda + ' - ' + c.t + '.pdf')).getId();
     simpanAgenda(c, u);
-    if (lama) DriveApp.getFileById(lama).setTrashed(true);
+    buangBerkas(lama);
     catat(u.username, (lama ? 'Ganti' : 'Unggah') + ' scan surat masuk ' + c.r.agenda, '');
     return {};
   });
 }
 
-function agendaBerkas(p) {
-  var r = cariAgenda(p).r;
-  if (!r.berkas) throw galat('Scan surat ini belum diunggah.');
-  var blob = DriveApp.getFileById(r.berkas).getBlob();
-  return { isi: Utilities.base64Encode(blob.getBytes()), jenis: blob.getContentType() };
+function agendaBerkas(p) { return kirimBerkas(cariAgenda(p).r, p); }
+function suratBerkas(p) { return kirimBerkas(cariSurat(p, true).r, p); }
+
+function suratUntukBerkas(p) {
+  var c = cariSurat(p, true);
+  wajibBolehMenyusul(c.t);
+  if (c.r.status === 'Batal') throw galat('Surat ini sudah dibatalkan.');
+  return c;
+}
+
+function tautkanBerkas(c, id, u) {
+  var lama = c.r.berkas;
+  if (lama === id) return; // potongan terakhir terkirim ulang
+  c.r.berkas = id;
+  simpanSurat(c, u);
+  buangBerkas(lama);
+  catat(u.username, (lama ? 'Ganti' : 'Unggah') + ' berkas ' + c.r.nomor, '');
+}
+
+function suratUnggah(p, u) {
+  var bita = bacaPdf(p.isi, true, MAKS_BERKAS);
+  return denganKunci(function () {
+    var c = suratUntukBerkas(p);
+    tautkanBerkas(c, folderKeluar(c.t, c.r.kode).createFile(Utilities.newBlob(bita, 'application/pdf', namaBerkas(c.r.nomor))).getId(), u);
+    return {};
+  });
+}
+
+// SK sampai 100 MB: browser mengirim potongan, server meneruskannya ke satu sesi unggah Drive.
+function suratUnggahBesar(p, u) {
+  var total = Number(p.total), dari = Number(p.dari);
+  if (!(total > MAKS_BERKAS && total <= MAKS_BERKAS_SK && Math.floor(total) === total)) throw galat('Berkas SK paling besar 100 MB.');
+  if (!(dari >= 0 && dari < total && dari % POTONGAN === 0)) throw galat('Bagian berkas tidak terbaca. Unggah ulang.');
+  var bita = bacaPdf(p.isi, dari === 0, POTONGAN);
+  if (bita.length !== Math.min(POTONGAN, total - dari)) throw galat('Bagian berkas tidak lengkap. Unggah ulang.');
+  var c = suratUntukBerkas(p);
+  if (cariKode(c.r.kode).jenis !== 'sk') throw galat('Berkas lebih dari 1 MB. Hanya SK yang boleh lebih besar.');
+  var ingatan = CacheService.getScriptCache();
+  var kunci = 'UNGGAH_' + u.username + '_' + p.tahun + '_' + p.kunci + '_' + total;
+  if (dari === 0) {
+    var folder = denganKunci(function () { return folderKeluar(c.t, c.r.kode).getId(); });
+    var mulai = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': 'application/pdf', 'X-Upload-Content-Length': String(total) },
+      payload: JSON.stringify({ name: namaBerkas(c.r.nomor), mimeType: 'application/pdf', parents: [folder] })
+    });
+    if (mulai.getResponseCode() !== 200) throw new Error('Drive menjawab ' + mulai.getResponseCode() + ' saat unggahan dimulai');
+    var kepala = mulai.getHeaders();
+    ingatan.put(kunci, kepala.Location || kepala.location, 21600);
+  }
+  var alamat = ingatan.get(kunci);
+  if (!alamat) throw galat('Unggahan terlalu lama terhenti. Unggah ulang dari awal.');
+  var jawab = UrlFetchApp.fetch(alamat, {
+    method: 'put', contentType: 'application/pdf', payload: bita, muteHttpExceptions: true, followRedirects: false,
+    headers: { 'Content-Range': 'bytes ' + dari + '-' + (dari + bita.length - 1) + '/' + total }
+  });
+  var kodeJawab = jawab.getResponseCode();
+  if (kodeJawab === 308) return { selesai: false };
+  if (kodeJawab !== 200 && kodeJawab !== 201) throw new Error('Drive menjawab ' + kodeJawab + ' pada bagian ' + dari);
+  var id = JSON.parse(jawab.getContentText()).id;
+  denganKunci(function () { tautkanBerkas(suratUntukBerkas(p), id, u); });
+  return { selesai: true };
+}
+
+/* ---------- Pengeluaran berkas ---------- */
+
+function bolehDilepas(t) { return t <= tahunKini() - 2; }
+
+function tabBerkas(t) {
+  return [[tab(namaTab(t), KOLOM.surat), KOLOM.surat], [tab(tabAgenda(t), KOLOM.agenda), KOLOM.agenda]].filter(function (x) { return x[0]; });
+}
+
+function berkasRingkas() {
+  var p = prop();
+  var tautan = function (kunci) { var id = p.getProperty(kunci); return id ? 'https://drive.google.com/drive/folders/' + id : ''; };
+  var batas = DriveApp.getStorageLimit();
+  return {
+    terpakai: DriveApp.getStorageUsed(), batas: batas,
+    tahun: daftarTahun().map(function (t) {
+      var o = { tahun: t, ada: 0, dilepas: 0, boleh: bolehDilepas(t), folder: [['Surat keluar', tautan('FOLDER_KELUAR_' + t)], ['Surat masuk', tautan('FOLDER_MASUK_' + t)]].filter(function (x) { return x[1]; }) };
+      tabBerkas(t).forEach(function (x) {
+        baca(x[0], x[1]).forEach(function (r) {
+          var b = keadaanBerkas(r.berkas);
+          if (b === 'ya') o.ada++;
+          if (b === 'dilepas') o.dilepas++;
+        });
+      });
+      return o;
+    }).filter(function (o) { return o.ada || o.dilepas; })
+  };
+}
+
+// Hanya berkas yang dibuang (30 hari di sampah Drive). Data surat tidak pernah dihapus.
+function berkasLepas(p, u) {
+  var t = Number(p.tahun);
+  if (daftarTahun().indexOf(t) < 0 || !bolehDilepas(t)) throw galat('Hanya berkas dua tahun ke belakang atau lebih lama yang dapat dilepas.');
+  if (p.tersimpan !== true || String(p.ketik) !== String(t)) throw galat('Pastikan salinan sudah tersimpan, lalu ketik tahunnya.');
+  return denganKunci(function () {
+    var jumlah = 0;
+    tabBerkas(t).forEach(function (x) {
+      var s = x[0], n = s.getLastRow() - 1;
+      if (n < 1) return;
+      var kolom = s.getRange(2, x[1].indexOf('berkas') + 1, n, 1);
+      var nilai = kolom.getValues().map(function (v) {
+        if (keadaanBerkas(String(v[0])) !== 'ya') return [String(v[0])];
+        jumlah++;
+        return ['DILEPAS ' + hariIni()];
+      });
+      kolom.setNumberFormat('@').setValues(nilai);
+    });
+    var semua = prop().getProperties();
+    ['FOLDER_KELUAR_' + t, 'FOLDER_MASUK_' + t].forEach(function (k) {
+      if (semua[k]) DriveApp.getFolderById(semua[k]).setTrashed(true);
+    });
+    Object.keys(semua).forEach(function (k) {
+      if (k === 'FOLDER_MASUK_' + t || k === 'FOLDER_KELUAR_' + t || k.indexOf('FOLDER_KELUAR_' + t + '_') === 0) prop().deleteProperty(k);
+    });
+    catat(u.username, 'Lepas berkas tahun ' + t, jumlah + ' berkas');
+    return { jumlah: jumlah };
+  });
 }
 
 /* ---------- Lama hari ---------- */
@@ -960,7 +1122,7 @@ function dikunciPada(t) {
   return Utilities.formatDate(new Date(waktu), ZONA, 'yyyy-MM-dd HH:mm:ss');
 }
 
-function rekap(t, hanyaKode) {
+function rekap(t, hanyaKode, ringkas) {
   if (daftarTahun().indexOf(t) < 0) throw galat('Buku tahun ini tidak ada.');
   var terkunci = !tahunTerbuka(t);
   var libur = petaLibur();
@@ -973,14 +1135,18 @@ function rekap(t, hanyaKode) {
     var baris = perKode[k.kode].sort(function (a, b) { return a.urut - b.urut; }).map(function (r) {
       return [r.nomor, r.tanggal, r.pihak, r.penugas, r.perihal, r.tujuan, r.mulai, r.selesai, lamaHari(r, k.jenis, libur, t), r.status];
     });
+    var o = { kode: k.kode, nama: k.nama, jenis: k.kode === '800NT' ? 'tugas' : k.jenis, jumlah: baris.length,
+      pertama: baris[0][0], terakhir: baris[baris.length - 1][0], baris: [], tanda: '' };
+    if (ringkas) return o;
+    o.baris = baris;
     // Tanda dihitung dari isi, jadi QR lama tidak cocok lagi bila data berubah setelah dicetak.
-    return { kode: k.kode, nama: k.nama, jenis: k.kode === '800NT' ? 'tugas' : k.jenis, baris: baris,
-      tanda: terkunci ? tandaTangan('rekap:' + encodeURIComponent(JSON.stringify([t, k.kode, baris]))).slice(0, 20) : '' };
+    if (terkunci) o.tanda = tandaTangan('rekap:' + encodeURIComponent(JSON.stringify([t, k.kode, baris]))).slice(0, 20);
+    return o;
   }).sort(function (a, b) { return a.kode < b.kode ? -1 : 1; });
   return { tahun: t, terkunci: terkunci, dikunci: terkunci ? dikunciPada(t) : '', bagian: bagian };
 }
 
-function bukuIsi(p) { return rekap(Number(p.tahun), String(p.kode || '')); }
+function bukuIsi(p) { return rekap(Number(p.tahun), String(p.kode || ''), p.ringkas === true); }
 
 function bukuCek(p) {
   var hasil = rekap(Number(p.tahun), String(p.kode || '-'));
@@ -1090,6 +1256,8 @@ function imporMasuk(t, sumber) {
     if (!x || calon.filter(function (y) { return y === x; }).length > 1) { sisa.push(jadi(a, 'ARSIP-0' + (sisa.length + 1))); return; }
     x.nomor = a.nomor; x.disposisi = a.disposisi; x.berkas = id(a.berkas);
   });
+  var ada = tab('Masuk ' + t, KOLOM.agenda);
+  if (!ada || ada.getLastRow() < 2) sisa.concat(catatan).forEach(function (x) { salinArsip(x, t); });
   return denganKunci(function () {
     var s = tab('Masuk ' + t, KOLOM.agenda, true);
     if (s.getLastRow() > 1) return 'Surat masuk ' + t + ' sudah pernah diimpor.';
@@ -1113,6 +1281,17 @@ function imporRiwayat() {
   };
   kerja('SURAT', SUMBER, imporSurat);
   kerja('MASUK', typeof SUMBER_MASUK === 'undefined' ? {} : SUMBER_MASUK, imporMasuk);
+}
+
+// Scan lama disalin ke folder berkas SINUDIN agar ikut terunduh saat dilepas. Berkas di sistem lama tidak disentuh.
+function salinArsip(x, t) {
+  if (!x.berkas) return;
+  try {
+    x.berkas = DriveApp.getFileById(x.berkas).makeCopy('Surat masuk ' + x.agenda + ' - ' + t, folderMasuk(t)).getId();
+  } catch (err) {
+    console.error('Scan surat masuk ' + x.agenda + ' tahun ' + t + ' tidak dapat disalin: ' + err);
+    x.berkas = '';
+  }
 }
 
 /* ---------- Pemicu otomatis ---------- */

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#e4eaf6">
@@ -11,15 +11,20 @@
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="vendor/Phosphor.css">
 <link rel="stylesheet" href="vendor/Phosphor-Fill.css">
+<link rel="stylesheet" href="vendor/scanic.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="app"><p class="muat" role="status">Memuat SINUDIN...</p></div>
 <dialog id="dialog"></dialog>
+<div id="cetak"></div>
 <div id="kabar" role="status" aria-live="polite"></div>
 <noscript>Aktifkan JavaScript untuk memakai SINUDIN.</noscript>
 <script src="config.js"></script>
 <script src="tenun.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="buku.js"></script>
+<script src="pindai.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
