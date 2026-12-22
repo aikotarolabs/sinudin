@@ -45,8 +45,14 @@ const folder = process.argv[2] || '.';
     await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandi = await p.locator('dialog dd').nth(1).textContent();
     await p.getByRole('button', { name: 'Sudah dicatat' }).click();
-    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('button', { name: 'Tambah hari libur' }).click();
-    await p.getByLabel('Tanggal').fill('2027-01-11'); await p.getByLabel('Keterangan').fill('Libur uji'); await p.getByRole('button', { name: 'Tambah', exact: true }).click();
+    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('button', { name: 'Atur di kalender' }).click();
+    await p.getByRole('button', { name: 'Tandai libur nasional 2027' }).click(); await p.getByText('26 ditambah').waitFor();
+    for (const t of ['11 Januari', '12 Januari']) await p.getByRole('button', { name: t + ' 2027' }).click();
+    await p.getByRole('button', { name: '1 Mei 2027' }).first().click(); await p.getByText('27 ditambah').waitFor();
+    await p.getByRole('button', { name: 'Simpan', exact: true }).click(); await p.getByText('Isi keterangan').waitFor();
+    await p.getByLabel('Keterangan').fill('Libur uji'); await foto('8a-kalender'); await p.getByRole('button', { name: 'Simpan', exact: true }).click();
+    await p.getByText('Libur uji').first().waitFor(); assert.equal(await p.getByText('Libur uji', { exact: true }).count(), 2);
+    await p.locator('tr', { hasText: 'Kabid SMP' }).getByRole('button', { name: 'Ubah' }).click(); await p.getByLabel('Jabatan atau nama').fill('Kabid SMP Baru'); await p.getByRole('button', { name: 'Simpan', exact: true }).click(); await p.getByRole('cell', { name: 'Kabid SMP Baru', exact: true }).waitFor();
     await p.getByText('Libur uji').first().waitFor(); await p.getByText('Batalkan 420').waitFor();
     await p.screenshot({ path: `${folder}/8-atur.png`, fullPage: true });
 
@@ -90,7 +96,7 @@ const folder = process.argv[2] || '.';
       await q.setViewportSize({ width: lebar, height: 740 }); await q.evaluate(x => { location.hash = x; }, hal); await q.waitForTimeout(150);
       assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hal} melebar di ${lebar}`);
     }
-    await q.setViewportSize({ width: 375, height: 740 }); await foto('hp5-atur', q);
+    await q.setViewportSize({ width: 375, height: 740 }); await foto('hp5-atur', q); await q.getByRole('button', { name: 'Atur di kalender' }).click(); await foto('hp6-kalender', q);
     assert.deepEqual(galat, []);
     console.log('Uji tampilan lulus');
   } catch (e) { for (const c of b.contexts()) for (const x of c.pages()) await x.screenshot({ path: `${folder}/gagal.png` }); throw e; }

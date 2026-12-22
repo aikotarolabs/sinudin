@@ -32,6 +32,7 @@ const pilih = (name, daftar, nilai, lain) => {
 };
 
 const tgl = (t, bulan = 'short') => t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
+const HAK_CIPTA = '\u00a9 2023\u20132027 Dinas Pendidikan Kabupaten Solok Selatan';
 const PERAN = { admin: 'Admin', petugas: 'Petugas', fo: 'Front office', tamu: 'Tamu pemeriksa' };
 const KELOMPOK = { Dinas: 'Dinas Pendidikan', PTK: 'Pendidik dan Tenaga Kependidikan' };
 
@@ -127,6 +128,7 @@ function formulir(isi, teksTombol, kirim, i) {
 }
 
 function bukaDialog(judul, ...isi) {
+  dialog.classList.remove('lebar');
   dialog.replaceChildren(h('div', { class: 'kotak' },
     h('div', { class: 'kepala' }, h('h2', { id: 'judul-dialog' }, judul), tombolIkon('x', 'Tutup', () => dialog.close())), ...isi));
   dialog.setAttribute('aria-labelledby', 'judul-dialog');
@@ -142,7 +144,7 @@ function halamanMasuk(judul, form, pesan) {
     h('div', { class: 'muka' },
       h('div', { class: 'alam' }, h('img', { src: 'gambar/masuk.webp?2', alt: '' }), songket),
       h('img', { src: 'logo.png', alt: 'Logo Kabupaten Solok Selatan' }),
-      h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'))),
+      h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'), h('small', {}, HAK_CIPTA))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
   tenun(songket, { sel: 8, kilau: true });
 }
@@ -234,7 +236,7 @@ function tampil() {
         tombolIkon('sign-out', 'Keluar', () => keluar()))),
     h('div', {},
       D.masaUji && h('p', { class: 'uji' }, ikon('flask'), `Masa uji. Nomor berawalan UJI bukan nomor resmi. Penomoran resmi mulai 1 Januari ${D.tahunMulai}.`),
-      main)));
+      main, h('footer', { class: 'hak' }, HAK_CIPTA))));
   if (!rangkaPernah) { rangkaPernah = true; tenun(songket, { sel: 5 }); } else tenun(songket, { sel: 5, diam: true });
   document.title = HALAMAN[kini].judul + ' - SINUDIN';
   HALAMAN[kini].isi(main);
@@ -619,6 +621,77 @@ async function halamanAkun(main) {
 
 /* ---------- Pengaturan ---------- */
 
+// SKB Menag 1205/2026, Menaker 3/2026, Menpan RB 2/2026. Tambahkan tahun berikutnya setelah SKB-nya terbit.
+const SKB = {
+  2027: {
+    '01-01': 'Tahun Baru 2027 Masehi', '01-05': 'Isra Mikraj', '02-05': 'Cuti bersama Imlek', '02-06': 'Tahun Baru Imlek 2578',
+    '03-08': 'Hari Suci Nyepi', '03-09': 'Cuti bersama Idulfitri', '03-10': 'Idulfitri 1448 H', '03-11': 'Idulfitri 1448 H', '03-12': 'Cuti bersama Idulfitri', '03-15': 'Cuti bersama Idulfitri',
+    '03-25': 'Cuti bersama Wafat Yesus Kristus', '03-26': 'Wafat Yesus Kristus', '03-28': 'Paskah', '05-01': 'Hari Buruh Internasional', '05-06': 'Kenaikan Yesus Kristus',
+    '05-17': 'Iduladha 1448 H', '05-18': 'Cuti bersama Iduladha', '05-19': 'Cuti bersama Waisak', '05-20': 'Hari Raya Waisak 2571', '06-01': 'Hari Lahir Pancasila', '06-06': 'Tahun Baru Islam 1449 H',
+    '08-15': 'Maulid Nabi Muhammad SAW', '08-17': 'Proklamasi Kemerdekaan', '12-24': 'Cuti bersama Natal', '12-25': 'Natal', '12-26': 'Isra Mikraj'
+  }
+};
+
+// Klik banyak tanggal, lalu simpan sekali.
+function kalenderLibur(simpan) {
+  const ada = new Map(D.libur.map(l => [l.tanggal, l.keterangan])), baru = new Map(), hapus = new Set();
+  const kini = Number(D.hariIni.slice(0, 4));
+  let tahun = Math.max(kini, D.tahunMulai);
+  const bulan = h('div', { class: 'setahun' }), skb = h('div'), ringkas = h('span', { 'aria-live': 'polite' });
+  const ket = isian('Keterangan', input('keterangan', { maxlength: 100, autocomplete: 'off', required: false, placeholder: 'Contoh: Libur semester' }), 'Dipakai untuk semua tanggal baru yang Anda klik.');
+  const kelas = t => hapus.has(t) ? 'dihapus' : baru.has(t) ? 'ditandai' : ada.has(t) ? 'libur' : '';
+  const nama = t => `${tgl(t, 'long')}${hapus.has(t) ? ', akan dihapus' : baru.has(t) ? ', akan ditambah' : ''}${baru.get(t) || ada.get(t) ? ': ' + (baru.get(t) || ada.get(t)) : ''}`;
+  const tandai = el => {
+    const t = el.dataset.t;
+    el.className = kelas(t);
+    el.setAttribute('aria-pressed', (baru.has(t) || ada.has(t)) && !hapus.has(t));
+    el.setAttribute('aria-label', nama(t)); el.title = nama(t);
+  };
+  const hitung = () => {
+    ringkas.textContent = baru.size || hapus.size ? [baru.size && `${baru.size} ditambah`, hapus.size && `${hapus.size} dihapus`].filter(Boolean).join(', ') : 'Klik tanggal untuk menandai';
+    ket.hidden = ![...baru.values()].includes('');
+  };
+  const klik = e => {
+    const el = e.target.closest('[data-t]');
+    if (!el) return;
+    const t = el.dataset.t, k = ada.has(t) ? hapus : baru;
+    if (k.has(t)) k.delete(t); else if (k === hapus) hapus.add(t); else baru.set(t, SKB[tahun]?.[t.slice(5)] || '');
+    tandai(el); hitung();
+  };
+  bulan.addEventListener('click', klik);
+  const gambar = () => {
+    bulan.replaceChildren(...Array.from({ length: 12 }, (_, b) => {
+      const awal = new Date(Date.UTC(tahun, b, 1)), n = new Date(Date.UTC(tahun, b + 1, 0)).getUTCDate();
+      return h('section', {}, h('h3', {}, awal.toLocaleDateString('id-ID', { month: 'long', timeZone: 'UTC' })),
+        h('div', { class: 'sebulan' }, ['Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb', 'Mg'].map(x => h('span', { 'aria-hidden': 'true' }, x)),
+          Array.from({ length: (awal.getUTCDay() + 6) % 7 }, () => h('span')),
+          Array.from({ length: n }, (_, i) => {
+            const el = h('button', { type: 'button', 'data-t': `${tahun}-${String(b + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}` }, String(i + 1));
+            tandai(el);
+            return el;
+          })));
+    }));
+    const isi = Object.entries(SKB[tahun] || {}).map(([t, k]) => [`${tahun}-${t}`, k]);
+    skb.replaceChildren(isi.length ? tombol(`Tandai libur nasional ${tahun}`, () => {
+      for (const [t, k] of isi) if (ada.has(t)) hapus.delete(t); else baru.set(t, k);
+      gambar();
+    }, { i: 'magic-wand' }) : '');
+    hitung();
+  };
+  const tahunan = [kini - 1, kini, kini + 1].filter(t => t >= Math.min(kini, D.tahunMulai));
+  gambar();
+  bukaDialog('Hari libur dan cuti bersama',
+    h('div', { class: 'deret' }, pilih('tahun', tahunan.map(t => [t, String(t)]), tahun, { 'aria-label': 'Tahun', onchange: e => { tahun = Number(e.target.value); gambar(); } }), skb),
+    bulan,
+    h('div', { class: 'simpan-libur' }, formulir([ket, ringkas], 'Simpan', async f => {
+      if (!baru.size && !hapus.size) throw new Error('Klik tanggalnya dulu.');
+      const k = (f.keterangan || '').trim();
+      if (!k && [...baru.values()].includes('')) throw new Error('Isi keterangan untuk tanggal yang Anda klik.');
+      await simpan('libur.simpan', { tambah: [...baru].map(([tanggal, n]) => ({ tanggal, keterangan: n || k })), hapus: [...hapus] }, 'Hari libur disimpan');
+    })));
+  dialog.classList.add('lebar');
+}
+
 const JENIS = { umum: 'Umum: penerima dan perihal', sk: 'SK: tentang', cuti: 'Cuti: nama, tanggal, kelompok', perjadin: 'Perjalanan dinas: tugas, tujuan, tanggal' };
 
 function halamanAtur(main) {
@@ -637,12 +710,9 @@ function halamanAtur(main) {
   const formBuka = t => bukaDialog(`Buka buku ${t}`, h('p', { class: 'redup' }, 'Buku terbuka selama 24 jam, lalu terkunci lagi dengan sendirinya. Pembukaan ini tercatat.'),
     formulir(isian('Alasan', input('alasan', { maxlength: 300 })), 'Buka 24 jam', f => simpan('tahun.buka', { ...f, tahun: t }, `Buku ${t} dibuka`)));
 
-  const formLibur = () => bukaDialog('Tambah hari libur', formulir([
-    isian('Tanggal', input('tanggal', { type: 'date' })), isian('Keterangan', input('keterangan', { maxlength: 100, autocomplete: 'off' }))
-  ], 'Tambah', f => simpan('libur.tambah', f, 'Hari libur ditambahkan')));
-
-  const formPenerima = () => bukaDialog('Tambah penerima disposisi', formulir(
-    isian('Jabatan atau nama', input('nama', { maxlength: 100, autocomplete: 'off' })), 'Tambah', f => simpan('penerima.tambah', f, 'Penerima ditambahkan')));
+  const formPenerima = n => bukaDialog(n ? 'Ubah penerima disposisi' : 'Tambah penerima disposisi', formulir(
+    isian('Jabatan atau nama', input('nama', { value: n || '', maxlength: 100, autocomplete: 'off' }), n && 'Surat yang sudah didisposisikan tetap memakai nama lama.'), n ? 'Simpan' : 'Tambah',
+    f => n ? simpan('penerima.ubah', { nama: n, baru: f.nama }, 'Penerima disimpan') : simpan('penerima.tambah', f, 'Penerima ditambahkan')));
 
   const kini = Number(D.hariIni.slice(0, 4));
   const log = h('div', { class: 'lembar' }, kerangka(4));
@@ -658,21 +728,21 @@ function halamanAtur(main) {
         !!t.bukaSampai && h('div', { class: 'redup kecil' }, 'Sampai ' + new Date(t.bukaSampai).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))),
       h('td', {}, t.tahun < kini && t.tahun >= D.tahunMulai && (t.terkunci ? tombol('Buka sementara', () => formBuka(t.tahun), { i: 'lock-open' })
         : tombol('Kunci sekarang', () => langsung('tahun.kunci', { tahun: t.tahun }, `Buku ${t.tahun} dikunci`), { i: 'lock' }))))))),
-    bagian('Penerima disposisi surat masuk', tombol('Tambah penerima', formPenerima, { i: 'plus' }),
+    bagian('Penerima disposisi surat masuk', tombol('Tambah penerima', () => formPenerima(), { i: 'plus' }),
       D.penerima.length ? tabel(['Jabatan atau nama', ''], D.penerima.map(n => h('tr', {}, h('td', {}, n),
-        h('td', {}, tombol('Hapus', () => langsung('penerima.hapus', { nama: n }, 'Penerima dihapus'), { gaya: 'bahaya' })))))
+        h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => formPenerima(n)), tombol('Hapus', () => langsung('penerima.hapus', { nama: n }, 'Penerima dihapus'), { gaya: 'bahaya' }))))))
         : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada penerima.'))),
-    bagian('Hari libur dan cuti bersama', tombol('Tambah hari libur', formLibur, { i: 'plus' }),
-      h('p', { class: 'redup kecil' }, 'Tanggal di sini tidak dihitung sebagai hari cuti.'), h('br'),
+    bagian('Hari libur dan cuti bersama', tombol('Atur di kalender', () => kalenderLibur(simpan), { i: 'calendar-dots' }),
+      h('p', { class: 'redup kecil' }, 'Tanggal di sini tidak dihitung sebagai hari cuti. Minggu tidak pernah dihitung. Sabtu dihitung hanya untuk Pendidik dan Tenaga Kependidikan.'), h('br'),
       D.libur.length ? tabel(['Tanggal', 'Keterangan', ''], [...D.libur].sort((a, b) => b.tanggal.localeCompare(a.tanggal)).map(l => h('tr', {},
         h('td', { class: 'tgl' }, tgl(l.tanggal, 'long')), h('td', {}, l.keterangan),
-        h('td', {}, tombol('Hapus', () => langsung('libur.hapus', { tanggal: l.tanggal }, 'Hari libur dihapus'), { gaya: 'bahaya' })))))
+        h('td', {}, tombol('Hapus', () => langsung('libur.simpan', { hapus: [l.tanggal] }, 'Hari libur dihapus'), { gaya: 'bahaya' })))))
         : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada hari libur.'))),
     bagian('Catatan perubahan', null, log));
 
   minta('log.daftar').then(r => log.replaceChildren(r.length
     ? h('table', {}, h('thead', {}, h('tr', {}, ['Waktu', 'Pelaku', 'Perubahan'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.map(l => h('tr', {},
-      h('td', { class: 'tgl' }, `${tgl(l.waktu)} ${l.waktu.slice(11, 16)}`), h('td', {}, l.pelaku), h('td', {}, h('b', {}, l.aksi), l.rincian && h('div', { class: 'redup kecil' }, l.rincian))))))
+      h('td', { class: 'tgl' }, `${tgl(l.waktu)} ${l.waktu.slice(11, 16)}`), h('td', { class: 'tgl' }, l.pelaku), h('td', {}, h('b', {}, l.aksi), l.rincian && h('div', { class: 'redup kecil' }, l.rincian))))))
     : h('p', { class: 'kosong' }, 'Belum ada perubahan.')), err => log.replaceChildren(h('p', { class: 'galat' }, err.message)));
 }
 

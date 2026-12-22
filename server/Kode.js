@@ -62,9 +62,9 @@ var AKSI = {
   'akun.ubah': { peran: ['admin'], jalan: akunUbah },
   'akun.sandi': { peran: ['admin'], jalan: akunSandi },
   'kode.simpan': { peran: ['admin'], jalan: kodeSimpan },
-  'libur.tambah': { peran: ['admin'], jalan: liburTambah },
-  'libur.hapus': { peran: ['admin'], jalan: liburHapus },
+  'libur.simpan': { peran: ['admin'], jalan: liburSimpan },
   'penerima.tambah': { peran: ['admin'], jalan: penerimaTambah },
+  'penerima.ubah': { peran: ['admin'], jalan: penerimaUbah },
   'penerima.hapus': { peran: ['admin'], jalan: penerimaHapus },
   'tahun.buka': { peran: ['admin'], jalan: tahunBuka },
   'tahun.kunci': { peran: ['admin'], jalan: tahunKunci },
@@ -852,23 +852,28 @@ function kodeSimpan(p, u) {
   });
 }
 
-function liburTambah(p, u) {
-  var l = { tanggal: tanggal(p.tanggal, 'Tanggal libur'), keterangan: teks(p.keterangan, 'Keterangan', 100, true) };
-  return denganKunci(function () {
-    if (petaLibur()[l.tanggal]) throw galat('Tanggal itu sudah ada di daftar.');
-    tambah(tabLibur(), KOLOM.libur, l);
-    catat(u.username, 'Tambah hari libur', l.tanggal + ' ' + l.keterangan);
-    return {};
+function liburSimpan(p, u) {
+  var masuk = Array.isArray(p.tambah) ? p.tambah : [];
+  var keluar = Array.isArray(p.hapus) ? p.hapus.map(String) : [];
+  if (!masuk.length && !keluar.length) throw galat('Belum ada tanggal yang diubah.');
+  if (masuk.length > 366 || keluar.length > 366) throw galat('Paling banyak 366 tanggal sekali simpan.');
+  masuk = masuk.map(function (l) {
+    return { tanggal: tanggal(l && l.tanggal, 'Tanggal libur'), keterangan: teks(l.keterangan, 'Keterangan', 100, true) };
   });
-}
-
-function liburHapus(p, u) {
   return denganKunci(function () {
     var s = tabLibur();
-    var l = baca(s, KOLOM.libur).filter(function (x) { return x.tanggal === p.tanggal; })[0];
-    if (!l) throw galat('Tanggal tidak ditemukan.');
-    s.deleteRow(l._baris);
-    catat(u.username, 'Hapus hari libur', l.tanggal + ' ' + l.keterangan);
+    var ada = petaLibur();
+    // Dari bawah ke atas agar nomor baris tidak bergeser saat dihapus.
+    var buang = baca(s, KOLOM.libur).filter(function (l) { return keluar.indexOf(l.tanggal) >= 0; }).reverse();
+    var baru = masuk.filter(function (l) { return ada[l.tanggal] ? false : (ada[l.tanggal] = true); });
+    buang.forEach(function (l) { s.deleteRow(l._baris); });
+    if (baru.length) {
+      var baris = s.getLastRow() + 1;
+      if (baris + baru.length > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 500);
+      s.getRange(baris, 1, baru.length, 2).setNumberFormat('@').setValues(baru.map(function (l) { return [l.tanggal, l.keterangan]; }));
+    }
+    if (baru.length) catat(u.username, 'Tambah hari libur', baru.map(function (l) { return l.tanggal + ' ' + l.keterangan; }).join('; '));
+    if (buang.length) catat(u.username, 'Hapus hari libur', buang.map(function (l) { return l.tanggal + ' ' + l.keterangan; }).join('; '));
     return {};
   });
 }
@@ -880,6 +885,20 @@ function penerimaTambah(p, u) {
     if (ada) throw galat('Penerima itu sudah ada di daftar.');
     tambah(tabPenerima(), KOLOM.penerima, { nama: nama });
     catat(u.username, 'Tambah penerima disposisi', nama);
+    return {};
+  });
+}
+
+// Surat yang sudah didisposisikan tetap memakai nama lama, sesuai keadaan saat dicatat.
+function penerimaUbah(p, u) {
+  var baru = teks(p.baru, 'Nama penerima', 100, true).replace(/;/g, ',');
+  return denganKunci(function () {
+    var daftar = baca(tabPenerima(), KOLOM.penerima);
+    var x = daftar.filter(function (y) { return y.nama === p.nama; })[0];
+    if (!x) throw galat('Penerima tidak ditemukan.');
+    if (daftar.some(function (y) { return y !== x && y.nama.toLowerCase() === baru.toLowerCase(); })) throw galat('Penerima itu sudah ada di daftar.');
+    tulis(tabPenerima(), KOLOM.penerima, { nama: baru }, x._baris);
+    catat(u.username, 'Ubah penerima disposisi', x.nama + ' menjadi ' + baru);
     return {};
   });
 }

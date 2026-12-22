@@ -174,13 +174,18 @@ test('surat batal tetap memegang nomornya', () => {
 });
 
 test('lama cuti menurut kelompok, hari libur, dan jenis', () => {
-  const { ya, admin } = siap('2027-01-05T09:00:00');
+  const { ya, tidak, admin } = siap('2027-01-05T09:00:00');
   const cuti = l => ya('surat.buat', { kunci: crypto.randomUUID(), kode: '850', tanggal: '2027-01-05', pihak: 'Siti', mulai: '2027-01-08', selesai: '2027-01-11', kelompok: 'Dinas', jenis_cuti: 'Tahunan', ...l }, admin);
   const lama = () => ya('surat.daftar', { tahun: 2027 }, admin).baris.map(b => b.lama).reverse();
   cuti(); cuti({ kelompok: 'PTK' }); cuti({ jenis_cuti: 'Melahirkan' });
   ya('surat.buat', { kunci: crypto.randomUUID(), kode: '090', tanggal: '2027-01-05', pihak: 'Budi', perihal: 'Rakor', tujuan: 'Padang', mulai: '2027-01-08', selesai: '2027-01-11' }, admin);
   assert.deepEqual(lama(), [2, 3, 4, 4]);
-  ya('libur.tambah', { tanggal: '2027-01-11', keterangan: 'Libur' }, admin);
+  const l = (t, k) => ({ tanggal: t, keterangan: k });
+  ya('libur.simpan', { tambah: [l('2027-01-08', 'A'), l('2027-01-11', 'B'), l('2027-01-11', 'Ganda'), l('2027-02-01', 'C')] }, admin);
+  assert.deepEqual(lama(), [0, 1, 4, 4]);
+  ya('libur.simpan', { tambah: [l('2027-03-01', 'D')], hapus: ['2027-01-08', '2027-02-01'] }, admin);
+  assert.deepEqual(ya('awal', {}, admin).libur.map(x => x.tanggal + x.keterangan), ['2027-01-11B', '2027-03-01D']);
+  tidak('libur.simpan', {}, admin, /Belum ada/); tidak('libur.simpan', { tambah: [l('2027-02-30', 'X')] }, admin, /tidak benar/);
   assert.deepEqual(lama(), [1, 2, 4, 4]);
   assert.equal(ya('surat.kelompok', { nama: 'siti' }, admin).kelompok, 'Dinas');
 });
@@ -238,6 +243,8 @@ test('surat masuk: hak setiap peran', () => {
   assert.equal(ya('agenda.buat', masuk(), fo).agenda, '02');
   ya('penerima.tambah', { nama: 'Kepala Dinas' }, admin);
   tidak('penerima.tambah', { nama: 'kepala dinas' }, admin, /sudah ada/);
+  tidak('penerima.ubah', { nama: 'Kabid SD', baru: 'KABID SMP' }, admin, /sudah ada/); tidak('penerima.ubah', { nama: 'Kabid SD', baru: 'X' }, fo, /hak/);
+  ya('penerima.ubah', { nama: 'Kepala Dinas', baru: 'Kadis' }, admin); ya('penerima.ubah', { nama: 'Kadis', baru: 'Kepala Dinas' }, admin);
   ya('penerima.hapus', { nama: 'Sekdis' }, admin);
   assert.ok(ya('awal', {}, fo).penerima.includes('Kepala Dinas') && !ya('awal', {}, fo).penerima.includes('Sekdis'));
 });
