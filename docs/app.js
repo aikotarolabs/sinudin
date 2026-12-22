@@ -157,7 +157,7 @@ const sandiBaru = (label = 'Password', name = 'sandi') => isian(label, input(nam
 function simpanSesi(token) { sesi = token; localStorage.setItem('sinudin', token); }
 
 function keluar(pesan) {
-  sesi = ''; D = null;
+  sesi = ''; D = null; pegawai = null;
   localStorage.removeItem('sinudin');
   formMasuk(pesan);
 }
@@ -207,6 +207,7 @@ const HALAMAN = {
   buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas', 'fo'], isi: halamanBuat },
   surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanSurat },
   masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanAgenda },
+  cuti: { judul: 'Sisa cuti', i: 'calendar-check', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanCuti },
   buku: { judul: 'Buku rekap', i: 'book-open-text', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanBuku },
   cek: { judul: 'Cek keaslian', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanCek, tersembunyi: true },
   atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin'], isi: halamanAtur }
@@ -268,14 +269,11 @@ function isianSurat(kode, s = {}) {
   if (kode.jenis === 'cuti') {
     const radio = (v, ket) => h('label', {}, h('input', { type: 'radio', name: 'kelompok', value: v, required: true, checked: s.kelompok === v }), h('span', {}, KELOMPOK[v], h('small', {}, ket)));
     const kelompok = h('fieldset', {}, h('legend', {}, 'Kelompok pegawai'), h('div', { class: 'pilih' }, radio('Dinas', 'Senin sampai Jumat'), radio('PTK', 'Senin sampai Sabtu')));
-    const ingat = async e => {
-      if (!e.target.value.trim() || kelompok.querySelector(':checked')) return;
-      const { kelompok: k } = await minta('surat.kelompok', { nama: e.target.value }).catch(() => ({}));
-      if (k && !kelompok.querySelector(':checked')) kelompok.querySelector(`[value="${k}"]`).checked = true;
-    };
-    return [surat, teks('Nama pegawai', 'pihak', 300, { onchange: ingat }), kelompok,
+    const mulai = tanggal('Mulai', 'mulai');
+    return [surat, isianPegawai(s, kelompok, mulai.querySelector('input')), kelompok,
       isian('Jenis cuti', pilih('jenis_cuti', [['', 'Pilih jenis cuti'], ...D.jenisCuti.map(j => [j, j])], s.jenis_cuti || '', { required: true })),
-      h('div', { class: 'dua' }, tanggal('Mulai', 'mulai'), tanggal('Selesai', 'selesai'))];
+      h('p', { class: 'redup kecil' }, 'Tahunan: paling lambat 7 hari sebelum mulai. Tahunan - Tidak Terencana: paling lambat hari pertama cuti.'),
+      h('div', { class: 'dua' }, mulai, tanggal('Selesai', 'selesai'))];
   }
   return [surat, teks('Penerima', 'pihak', 300), panjang('Perihal', 'perihal')];
 }
@@ -318,10 +316,11 @@ function halamanBuat(main) {
     kerja.replaceChildren(
       h('div', { class: 'terpilih pindah' }, h('div', { class: 'judul-kode' }, ikonKode(k.kode), h('b', {}, k.kode), k.nama), tombol('Ganti kode', () => ganti(pilihKode))),
       formulir(isianSurat(k), 'Buat nomor', async f => {
-        const { nomor } = await minta('surat.buat', { ...f, kode: k.kode, kunci });
+        const { nomor, cuti } = await minta('surat.buat', { ...f, kode: k.kode, kunci });
         const songket = h('canvas', { 'aria-hidden': 'true' });
         kerja.replaceChildren(h('div', { class: 'hasil', tabindex: '-1' }, songket,
           h('p', {}, 'Nomor surat sudah dibuat'), rodaNomor(nomor),
+          cuti && h('p', { class: 'sisa-hasil' }, `Cuti ${cuti.lama} hari kerja. Sisa cuti ${cuti.tahun}: `, h('b', {}, `${cuti.sisa} hari`)),
           h('div', { class: 'deret' }, tombol('Salin nomor', () => salin(nomor), { gaya: 'utama', i: 'copy' }),
             tombol(`Buat ${k.kode} lagi`, () => ganti(() => isi(k))), tombol('Kode lain', () => ganti(pilihKode)))));
         tenun(songket, { sel: 5 });
@@ -329,7 +328,7 @@ function halamanBuat(main) {
         scrollTo(0, 0);
         muatBaru();
       }));
-    kerja.querySelector('form [name=pihak], form [name=perihal]').focus({ preventScroll: true });
+    kerja.querySelector('form [name=pihak], form [name=perihal], form [name=nip]').focus({ preventScroll: true });
     scrollTo(0, 0);
   };
   pilihKode();
@@ -352,8 +351,8 @@ function nomorHalaman(kini, akhir, buka) {
     panah('caret-right', 'Maju', kini + 1), panah('caret-double-right', 'Sepuluh halaman berikutnya', awal + 10));
 }
 
-function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, petunjuk, kepala, baris }) {
-  saring.tahun ||= String(D.tahun[0].tahun);
+function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, petunjuk, kepala, baris, benda = 'surat', tahun = [...D.tahun.map(t => t.tahun), 'semua'] }) {
+  saring.tahun ||= String(tahun[0]);
   const hasil = h('div', { 'aria-live': 'polite' });
   let urutan = 0;
   const muat = async () => {
@@ -369,21 +368,21 @@ function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, pet
 
   const gambar = r => {
     if (!r.jumlah) return hasil.replaceChildren(h('div', { class: 'lembar' }, h('div', { class: 'kosong' }, h('img', { src: 'gambar/kosong.webp', alt: '', width: 640, height: 372 }),
-      saring.cari || penyaring.some(x => saring[x.nama]) ? 'Tidak ada surat yang cocok. Coba kata lain atau tahun lain.' : 'Belum ada surat di tahun ini.')));
+      saring.cari || penyaring.some(x => saring[x.nama]) ? `Tidak ada ${benda} yang cocok. Coba kata lain atau tahun lain.` : `Belum ada ${benda} di tahun ini.`)));
     const akhir = Math.ceil(r.jumlah / r.perHalaman);
     const buka = n => { saring.hal = n; muat(); scrollTo(0, 0); };
     hasil.replaceChildren(
       h('div', { class: 'lembar' }, h('table', {}, h('thead', {}, h('tr', {}, kepala.map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.baris.map(b => baris(b, muat))))),
-      h('div', { class: 'halaman' }, h('span', { class: 'redup kecil' }, `${r.jumlah.toLocaleString('id-ID')} surat, halaman ${saring.hal} dari ${akhir}`),
+      h('div', { class: 'halaman' }, h('span', { class: 'redup kecil' }, `${r.jumlah.toLocaleString('id-ID')} ${benda}, halaman ${saring.hal} dari ${akhir}`),
         r.jumlah > 25 && h('label', { class: 'per redup kecil' }, 'Lihat', pilih('per', [25, 50, 75, 100].map(n => [n, n]), saring.per, { onchange: ubah('per') }), 'baris'),
         akhir > 1 && nomorHalaman(saring.hal, akhir, buka)));
   };
 
   main.append(h('div', { class: 'kepala' }, h('h1', {}, judul), tombolKepala?.(muat)),
     h('div', { class: 'saring' },
-      pilih('tahun', [...D.tahun.map(t => [t.tahun, `Tahun ${t.tahun}`]), ['semua', 'Semua tahun']], saring.tahun, { 'aria-label': 'Tahun', onchange: ubah('tahun') }),
+      pilih('tahun', tahun.map(t => [t, t === 'semua' ? 'Semua tahun' : `Tahun ${t}`]), saring.tahun, { 'aria-label': 'Tahun', onchange: ubah('tahun') }),
       penyaring.map(x => pilih(x.nama, x.daftar, saring[x.nama], { 'aria-label': x.label, onchange: ubah(x.nama) })),
-      h('div', { class: 'cari' }, ikon('magnifying-glass'), h('input', { type: 'search', 'aria-label': 'Cari surat', placeholder: petunjuk, value: saring.cari,
+      h('div', { class: 'cari' }, ikon('magnifying-glass'), h('input', { type: 'search', 'aria-label': `Cari ${benda}`, placeholder: petunjuk, value: saring.cari,
         oninput: e => { clearTimeout(tunda); tunda = setTimeout(() => ubah('cari')(e), 500); } }))),
     hasil);
   muat();
@@ -411,7 +410,7 @@ function rincian(b, segarkan) {
   const kode = D.kode.find(k => k.kode === b.kode) || { kode: b.kode, nama: '', jenis: b.jenis };
   const label = { sk: ['', 'Tentang'], cuti: ['Nama pegawai', ''], perjadin: ['Yang ditugaskan', 'Dalam rangka'] }[b.jenis] || [b.penugas ? 'Yang ditugaskan' : 'Penerima', 'Perihal'];
   const data = [
-    ['Kode', `${kode.kode} ${kode.nama}`], ['Tanggal', tgl(b.tanggal, 'long')], [label[0], b.pihak], ['Yang menugaskan', b.penugas], [label[1], b.perihal],
+    ['Kode', `${kode.kode} ${kode.nama}`], ['Tanggal', tgl(b.tanggal, 'long')], [label[0], b.pihak], ['NIP', b.nip], ['Yang menugaskan', b.penugas], [label[1], b.perihal],
     ['Kelompok', KELOMPOK[b.kelompok]], ['Jenis cuti', b.jenis_cuti], ['Tujuan', b.tujuan],
     ['Waktu', b.mulai && `${tgl(b.mulai, 'long')} sampai ${tgl(b.selesai, 'long')}`], ['Lama', b.lama !== '' && `${b.lama} hari`],
     ['Status', b.status === 'Batal' ? `Batal: ${b.alasan}` : b.status], ['Dibuat', dibuat(b)],
@@ -424,6 +423,7 @@ function rincian(b, segarkan) {
 
   bukaDialog(b.nomor, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'deret' }, tombol('Salin nomor', () => salin(b.nomor), { i: 'copy' }),
+      b.nip && tombol('Kartu cuti', () => bukaKartu(b.nip, Number(b.mulai.slice(0, 4))), { i: 'calendar-check' }),
       b.berkas === 'ya' && tombolAmbil('surat', kunci, b.nomor.replaceAll('/', '-')),
       D.pengguna.peran !== 'tamu' && bolehBerkas(b) && tombol(b.berkas ? 'Ganti berkas' : 'Unggah berkas', () => formBerkas({ jenis: 'surat', judul: 'Berkas ' + b.nomor, kunci,
         maks: b.jenis === 'sk' ? MAKS_BERKAS_SK : MAKS_BERKAS, ada: b.berkas, selesai }), { i: 'upload-simple' }),
@@ -660,7 +660,7 @@ function kalenderLibur(simpan) {
 
 const JENIS = { umum: 'Umum: penerima dan perihal', sk: 'SK: tentang', cuti: 'Cuti: nama, tanggal, kelompok', perjadin: 'Perjalanan dinas: tugas, tujuan, tanggal' };
 
-const TAB_ATUR = [['akun', 'Akun', 'users'], ['kode', 'Kode surat', 'hash'], ['buku', 'Buku dan berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise']];
+const TAB_ATUR = [['akun', 'Akun', 'users'], ['pegawai', 'Data pegawai', 'users-three'], ['kode', 'Kode surat', 'hash'], ['buku', 'Buku dan berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise']];
 
 function halamanAtur(main) {
   const bagian = (judul, aksi, ...isi) => h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, judul), aksi), ...isi);
@@ -706,6 +706,7 @@ function halamanAtur(main) {
 
   const isi = {
     akun: () => halamanAkun(main),
+    pegawai: () => aturPegawai(main, bagian),
     kode: () => main.append(bagian('Kode surat', tombol('Tambah kode', () => formKode(), { i: 'plus' }),
       tabel(['Kode', 'Nama', 'Status', ''], [...D.kode].sort((a, b) => a.kode.localeCompare(b.kode)).map(k => h('tr', {},
         h('td', { class: 'nomor' }, k.kode), h('td', {}, k.nama),

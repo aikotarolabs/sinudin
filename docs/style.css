@@ -232,6 +232,30 @@ dialog.lebar { width: min(980px, calc(100vw - 24px)); }
   .simpan-libur .tombol { min-width: 140px; }
 }
 
+/* Sisa cuti */
+.pegawai { display: grid; gap: 10px; }
+.usul { display: grid; border: 1px solid var(--garis); border-radius: 12px; background: var(--kertas); overflow: hidden; box-shadow: var(--timbul-kecil); }
+.usul[hidden], .formulir[hidden] { display: none; }
+.usul button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; min-height: 44px; align-items: center; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--garis); background: none; text-align: left; cursor: pointer; }
+.usul button:hover, .usul button:focus-visible { background: var(--biru-muda); outline-offset: -3px; }
+.usul span { color: var(--redup); font-variant-numeric: tabular-nums; }
+.usul small { padding: 10px 14px; color: var(--redup); }
+.kartu-cuti { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid #dfe6f2; border-radius: 16px; background: #f8fafe; box-shadow: var(--timbul-kecil); }
+.kartu-cuti .kerangka { padding: 4px 0; }
+.orang b, .orang small, .riwayat-cuti b, .riwayat-cuti small { display: block; }
+.orang small, .riwayat-cuti small { color: var(--redup); }
+.angka-cuti { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.sisa { display: flex; align-items: baseline; gap: 8px; }
+.sisa b { font-size: 2.4rem; line-height: 1; font-weight: 800; letter-spacing: -.03em; color: var(--biru); font-variant-numeric: tabular-nums; }
+.sisa.habis b { color: var(--merah); }
+.ingat { display: flex; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--kuning-muda); color: #6b4e00; font-size: .9rem; }
+.ingat i { flex: none; margin-top: 3px; }
+.riwayat-cuti { list-style: none; margin: 0; padding: 0; }
+.riwayat-cuti li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--garis); }
+.riwayat-cuti .potong { text-align: right; flex: none; }
+td .taut.nama { white-space: normal; }
+details ul { margin: 8px 0 0; padding-left: 20px; }
+
 /* Dialog */
 dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 0; border-radius: 20px; padding: 0; color: inherit; background: var(--dasar); box-shadow: 0 20px 60px #1c28424d; }
 dialog { opacity: 0; transform: translateY(14px) scale(.98); transition: opacity .16s, transform .16s, overlay .16s allow-discrete, display .16s allow-discrete; }
@@ -307,6 +331,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   tr:last-child { border-bottom: 0; }
   td { padding: 2px 0; border: 0; }
   td:empty { display: none; }
+  td[data-nama]::before { content: attr(data-nama) ": "; color: var(--redup); }
   td:last-child > .tombol, td > .deret { float: none; margin-top: 6px; }
   dl { grid-template-columns: 1fr; gap: 2px; }
   dd { margin-bottom: 10px; }

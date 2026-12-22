@@ -24,6 +24,13 @@ Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatn
 - `hapusUji` menghapus buku masa uji beserta berkasnya, setelah membuat cadangan.
 - Buku rekap dicetak dari menu Buku rekap. Cetak buku resmi dari https://sinudin.pages.dev, karena QR memuat alamat situs yang dibuka saat mencetak. QR hanya terbit untuk buku yang terkunci, dan tidak cocok lagi bila data berubah setelah dicetak.
 
+## Pegawai dan sisa cuti
+
+- Data pegawai ada di tab "Pegawai", dikenali lewat NIP. Admin memperbaruinya di Pengaturan, Data pegawai, dari berkas Daftar Urut Kepangkatan (.xlsx) SIMPEG. Pegawai yang tidak ada lagi dinonaktifkan, bukan dihapus. Jangan menaruh data pegawai di repo ini.
+- Sisa cuti awal tahun diisi sekali per NIP per tahun di tab "Saldo Cuti" (selama masa uji "Uji Saldo Cuti"). Sisa saat ini selalu dihitung dari surat 850 yang aktif, tidak disimpan.
+- Cuti tahunan diminta paling lambat H-7, tidak terencana paling lambat hari H. Keduanya bisa dikoreksi sebelum cuti dimulai.
+- Dasar: Peraturan BKN 24/2017 (PNS) dan 7/2022 (PPPK): 12 hari kerja, sampai 18 dengan sisa tahun lalu, sampai 24 bila dua tahun tidak dipakai atau ditangguhkan. Lebih dari 12 wajib melampirkan bukti. H-7 mengikuti SIMPEG Solok Selatan.
+
 ## Berkas surat
 
 - Scan disimpan di folder Drive "SINUDIN - Berkas Surat", dipisah per tahun dan kode. Surat biasa maksimal 1 MB, SK maksimal 100 MB (dikirim per potongan 2 MB lewat server).

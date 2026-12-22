@@ -14,6 +14,9 @@ s.sheetLama('c850', 'F', contoh(60, ['TANGGAL SURAT', 'NAMA LENGKAP', 'TANGGAL M
 s.sheetLama('c090', 'F', contoh(45, ['YANG DITUGASKAN', 'DALAM RANGKA', 'TEMPAT TUJUAN', 'TANGGAL BERANGKAT', 'TANGGAL KEMBALI'], i => ['Pegawai Contoh ' + (i + 1) + ' dan kawan-kawan', panjang, 'Aula Kantor Bupati Solok Selatan', hari(i), hari(i + 2), `090/0${i + 1}/DISDIK/${lalu}`]));
 s.konteks.SUMBER = { [lalu]: { '090': ['c090'], 420: ['c420'], 850: ['c850'] } };
 if (lalu < 2027) s.konteks.imporRiwayat();
+// Pegawai contoh, bukan orang sungguhan.
+s.konteks.denganKunci(() => s.konteks.tulisBanyak(s.konteks.tabPegawai(true), s.konteks.KOLOM.pegawai, [['198501012010012001', 'Siti Aminah, S.Pd', 'GURU AHLI MUDA'], ['198001012005011002', 'Budi Santoso', 'PENGADMINISTRASI UMUM'],
+  ['199001012022212003', 'Siti Rahma, S.Pd', 'GURU KELAS AHLI PERTAMA']].map(([nip, nama, jabatan]) => ({ nip, nama, jabatan, aktif: 'ya' }))));
 
 http.createServer((q, r) => {
   if (q.url === '/api') {

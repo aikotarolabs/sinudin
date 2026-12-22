@@ -106,7 +106,7 @@ test('hak akses: tamu hanya melihat, petugas tidak mengatur, tanpa login ditolak
     if (!a.peran.includes('tamu')) tidak(aksi, {}, tamu, /tidak punya hak/);
     if (!a.peran.includes('petugas')) tidak(aksi, {}, petugas, /tidak punya hak/);
   }
-  assert.deepEqual(Object.entries(konteks.AKSI).filter(([, a]) => a.peran?.includes('tamu')).map(([n]) => n), ['awal', 'sandi.ganti', 'surat.daftar', 'surat.berkas', 'agenda.daftar', 'agenda.berkas', 'buku.isi', 'buku.cek']);
+  assert.deepEqual(Object.entries(konteks.AKSI).filter(([, a]) => a.peran?.includes('tamu')).map(([n]) => n), ['awal', 'sandi.ganti', 'surat.daftar', 'surat.berkas', 'cuti.daftar', 'cuti.sisa', 'cuti.berkas', 'agenda.daftar', 'agenda.berkas', 'buku.isi', 'buku.cek']);
   ya('surat.status', { tahun: 2027, kunci: f.kunci, status: 'Batal', alasan: 'Salah kode' }, admin);
 });
 
@@ -264,9 +264,16 @@ test('surat batal tetap memegang nomornya', () => {
   assert.equal(ya('surat.buat', umum(), admin).nomor, '420/02/DISDIK/2027');
 });
 
+const NIP = { siti: '198501012010012001', budi: '198001012005011002', guruPppk: '199001012022212003' };
+function isiPegawai(ya, admin) {
+  ya('pegawai.impor', { baris: [[NIP.siti, 'Siti', 'PENGADMINISTRASI UMUM'], [NIP.budi, 'Budi', 'GURU AHLI MUDA'], [NIP.guruPppk, 'Rina', 'GURU KELAS AHLI PERTAMA']] }, admin);
+}
+const isiCuti = l => ({ kunci: crypto.randomUUID(), kode: '850', tanggal: '2027-03-01', nip: NIP.siti, mulai: '2027-03-08', selesai: '2027-03-10', kelompok: 'Dinas', jenis_cuti: 'Tahunan', ...l });
+
 test('lama cuti menurut kelompok, hari libur, dan jenis', () => {
   const { ya, tidak, admin } = siap('2027-01-05T09:00:00');
-  const cuti = l => ya('surat.buat', { kunci: crypto.randomUUID(), kode: '850', tanggal: '2027-01-05', pihak: 'Siti', mulai: '2027-01-08', selesai: '2027-01-11', kelompok: 'Dinas', jenis_cuti: 'Tahunan', ...l }, admin);
+  isiPegawai(ya, admin); ya('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 12 }, admin);
+  const cuti = l => ya('surat.buat', { kunci: crypto.randomUUID(), kode: '850', tanggal: '2027-01-05', nip: NIP.siti, mulai: '2027-01-08', selesai: '2027-01-11', kelompok: 'Dinas', jenis_cuti: 'Tahunan - Tidak Terencana', ...l }, admin);
   const lama = () => ya('surat.daftar', { tahun: 2027 }, admin).baris.map(b => b.lama).reverse();
   cuti(); cuti({ kelompok: 'PTK' }); cuti({ jenis_cuti: 'Melahirkan' });
   ya('surat.buat', { kunci: crypto.randomUUID(), kode: '090', tanggal: '2027-01-05', pihak: 'Budi', perihal: 'Rakor', tujuan: 'Padang', mulai: '2027-01-08', selesai: '2027-01-11' }, admin);
@@ -278,7 +285,105 @@ test('lama cuti menurut kelompok, hari libur, dan jenis', () => {
   assert.deepEqual(ya('awal', {}, admin).libur.map(x => x.tanggal + x.keterangan), ['2027-01-11B', '2027-03-01D']);
   tidak('libur.simpan', {}, admin, /Belum ada/); tidak('libur.simpan', { tambah: [l('2027-02-30', 'X')] }, admin, /tidak benar/);
   assert.deepEqual(lama(), [1, 2, 4, 4]);
-  assert.equal(ya('surat.kelompok', { nama: 'siti' }, admin).kelompok, 'Dinas');
+});
+
+test('sisa cuti: wajib diisi, berkurang per nomor, tidak bisa lebih dari sisa', () => {
+  const { ya, tidak, admin, orang } = siap();
+  isiPegawai(ya, admin);
+  const a = orang('petugas', 'petugas'), sisa = (t = 2027) => ya('cuti.sisa', { nip: NIP.siti, tahun: t }, a);
+  tidak('surat.buat', isiCuti(), a, /Isi dulu sisa cuti awal tahun 2027 untuk Siti/);
+  ya('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 5 }, a);
+  tidak('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 12 }, a, /hanya oleh admin/);
+  tidak('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 12 }, admin, /Alasan/);
+  const f = isiCuti(), r = ya('surat.buat', f, a);
+  assert.deepEqual(r, { nomor: '850/01/DISDIK/2027', cuti: { tahun: 2027, lama: 3, sisa: 2 } });
+  assert.deepEqual(ya('surat.buat', f, a), r, 'kirim ulang tidak memotong dua kali');
+  tidak('surat.buat', isiCuti({ mulai: '2027-03-15', selesai: '2027-03-17' }), a, /tinggal 2 hari, sedangkan cuti ini 3 hari/);
+  assert.equal(ya('surat.buat', isiCuti({ jenis_cuti: 'Sakit', mulai: '2027-02-01', selesai: '2027-02-10' }), a).cuti, null);
+  assert.deepEqual([sisa().awal, sisa().terpakai, sisa().sisa, sisa().cuti.length], [5, 3, 2, 2]);
+  tidak('surat.buat', isiCuti({ mulai: '2027-03-13', selesai: '2027-03-14' }), a, /Tidak ada hari kerja/);
+  tidak('surat.buat', isiCuti({ mulai: '2027-12-30', selesai: '2028-01-03' }), a, /dua nomor/);
+  tidak('surat.buat', isiCuti({ nip: '111111111111111111' }), a, /tidak ada di data pegawai/);
+  ya('surat.status', { tahun: 2027, kunci: f.kunci, status: 'Batal', alasan: 'Tidak jadi' }, a);
+  assert.equal(sisa().sisa, 5);
+  const g = isiCuti({ mulai: '2027-03-22', selesai: '2027-03-25' }); ya('surat.buat', g, a);
+  tidak('surat.status', { tahun: 2027, kunci: f.kunci, status: 'Aktif', alasan: 'Jadi' }, admin, /tinggal 1 hari/);
+  tidak('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 3, alasan: 'x' }, admin, /sudah dipakai 4 hari/);
+  assert.deepEqual(ya('cuti.daftar', { tahun: 2027 }, a).baris.map(b => [b.nama, b.sisa]), [['Siti', 1], ['Budi', null], ['Rina', null]]);
+  assert.equal(ya('cuti.daftar', { tahun: 2027, belum: 'belum' }, a).jumlah, 2);
+  assert.equal(ya('surat.daftar', { tahun: 2027, cari: NIP.siti }, a).jumlah, 3);
+});
+
+test('tenggat cuti tahunan H-7, tidak terencana hari H, dan koreksi sebelum mulai', () => {
+  const { ya, tidak, admin, orang, keadaan } = siap();
+  isiPegawai(ya, admin); ya('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 12 }, admin);
+  const a = orang('petugas', 'petugas'), dadakan = { jenis_cuti: 'Tahunan - Tidak Terencana', mulai: '2027-03-01', selesai: '2027-03-01' };
+  tidak('surat.buat', isiCuti({ mulai: '2027-03-07' }), a, /7 hari sebelum mulai/);
+  tidak('surat.buat', isiCuti({ ...dadakan, mulai: '2027-02-26' }), a, /hari pertama cuti/);
+  ya('surat.buat', isiCuti(dadakan), a);
+  const f = isiCuti(), ubah = l => ({ ...f, tahun: 2027, ...l }); ya('surat.buat', f, a);
+  keadaan.sekarang = jam('2027-03-07T20:00:00'); const b = ya('masuk', { username: 'petugas', sandi: acak('petugas') }).token;
+  ya('surat.ubah', ubah({ selesai: '2027-03-12' }), b);
+  tidak('surat.ubah', ubah({ selesai: '2027-03-31' }), b, /tinggal 11 hari/);
+  tidak('surat.ubah', ubah({ mulai: '2027-03-07', selesai: '2027-03-12' }), b, /7 hari sebelum/);
+  assert.equal(ya('cuti.sisa', { nip: NIP.siti, tahun: 2027 }, b).sisa, 6);
+  keadaan.sekarang = jam('2027-03-08T07:00:00');
+  tidak('surat.ubah', ubah({ selesai: '2027-03-09' }), b, /sudah dimulai/);
+  tidak('surat.ubah', ubah({ selesai: '2027-03-12', jenis_cuti: 'Sakit' }), b, /sudah dimulai/);
+  tidak('surat.status', { tahun: 2027, kunci: f.kunci, status: 'Batal', alasan: 'x' }, b, /hanya oleh admin/);
+  ya('surat.ubah', ubah({ selesai: '2027-03-12', tanggal: '2027-03-02' }), b);
+  const c = ya('masuk', { username: 'admin', sandi: acak('a') }).token; ya('surat.ubah', ubah({ selesai: '2027-03-09' }), c);
+  assert.equal(ya('cuti.sisa', { nip: NIP.siti, tahun: 2027 }, c).sisa, 9);
+});
+
+test('sisa lebih dari 12 hari perlu dasar, bukti, dan tidak melebihi catatan tahun lalu', () => {
+  const { ya, tidak, admin, keadaan } = siap('2027-11-01T09:00:00');
+  isiPegawai(ya, admin);
+  const pdf = Buffer.from('%PDF-1.4 bukti').toString('base64'), d = { nip: NIP.siti, tahun: 2027 }, lalu = 'Sisa cuti tahun lalu';
+  tidak('cuti.saldo', { ...d, awal: 25 }, admin, /0 sampai 24/); tidak('cuti.saldo', { ...d, awal: '1.5' }, admin, /0 sampai 24/);
+  tidak('cuti.saldo', { ...d, awal: 15 }, admin, /Pilih dasar/);
+  tidak('cuti.saldo', { ...d, awal: 19, dasar: lalu, isi: pdf }, admin, /paling banyak 18/);
+  tidak('cuti.saldo', { ...d, awal: 15, dasar: lalu }, admin, /Lampirkan dokumen/);
+  ya('cuti.saldo', { ...d, awal: 15, dasar: lalu, isi: pdf }, admin);
+  assert.equal(ya('cuti.berkas', d, admin).isi, pdf);
+  ya('surat.buat', isiCuti({ tanggal: '2027-11-01', mulai: '2027-11-08', selesai: '2027-11-24' }), admin);
+  assert.equal(ya('cuti.sisa', d, admin).sisa, 2);
+  keadaan.sekarang = jam('2028-01-03T09:00:00'); const a = ya('masuk', { username: 'admin', sandi: acak('a') }).token;
+  tidak('cuti.saldo', { ...d, tahun: 2028, awal: 18, dasar: lalu, isi: pdf }, a, /sisa cuti 2027 Siti hanya 2 hari.*paling banyak 14/);
+  ya('cuti.saldo', { ...d, tahun: 2028, awal: 14, dasar: lalu, isi: pdf }, a);
+  const b = ya('cuti.sisa', { ...d, tahun: 2028 }, a); assert.deepEqual([b.sisa, b.sisaLalu], [14, 2]);
+  ya('cuti.saldo', { ...d, tahun: 2028, awal: 12, alasan: 'Bukti tidak sah' }, a); tidak('cuti.berkas', { ...d, tahun: 2028 }, a, /belum diunggah/);
+});
+
+test('data pegawai diperbarui tanpa mengubah data cuti', () => {
+  const { ya, tidak, admin, orang } = siap();
+  isiPegawai(ya, admin); ya('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 12 }, admin);
+  const f = isiCuti(); ya('surat.buat', f, admin);
+  const baru = { baris: [[NIP.siti, 'Siti Aminah, S.Pd', 'ANALIS'], ['200001012026011009', 'Doni', '']] };
+  assert.deepEqual(ya('pegawai.impor', { ...baru, periksa: true }, admin), { jumlah: 2, baru: 1, nama: [[NIP.siti, 'Siti', 'Siti Aminah, S.Pd']], nonaktif: [[NIP.budi, 'Budi'], [NIP.guruPppk, 'Rina']] });
+  assert.equal(ya('pegawai.daftar', {}, admin).length, 3);
+  ya('pegawai.impor', baru, admin);
+  assert.deepEqual(ya('pegawai.daftar', {}, admin).map(x => x[1] + ':' + x[3]), ['Siti Aminah, S.Pd:ya', 'Doni:ya', 'Budi:tidak', 'Rina:tidak']);
+  const k = ya('cuti.sisa', { nip: NIP.siti, tahun: 2027 }, admin); assert.deepEqual([k.nama, k.sisa, k.kelompok], ['Siti Aminah, S.Pd', 9, 'Dinas']);
+  ya('surat.ubah', { ...f, tahun: 2027, selesai: '2027-03-11' }, admin);
+  assert.equal(ya('surat.daftar', { tahun: 2027 }, admin).baris[0].pihak, 'Siti');
+  tidak('surat.buat', isiCuti({ nip: NIP.budi }), admin, /tidak aktif/);
+  tidak('pegawai.impor', { baris: [[NIP.siti, 'A'], [NIP.siti, 'B']] }, admin, /dua kali/);
+  ya('pegawai.simpan', { nip: NIP.budi, nama: 'Budi', jabatan: 'GURU', aktif: 'ya' }, admin); tidak('pegawai.simpan', { nip: NIP.budi, nama: 'Budi', aktif: 'ya', baru: true }, admin, /sudah ada/);
+  assert.equal(ya('cuti.sisa', { nip: NIP.budi, tahun: 2027 }, admin).kelompok, 'PTK');
+  assert.match(ya('cuti.sisa', { nip: NIP.guruPppk, tahun: 2027 }, admin).ingat[0], /Pasal 10/);
+  assert.equal(ya('cuti.sisa', { nip: NIP.budi, tahun: 2027 }, admin).ingat.length, 0);
+  assert.match(ya('cuti.sisa', { nip: '200001012026011009', tahun: 2026 }, admin).ingat[0], /diangkat 01\/2026/);
+  tidak('pegawai.simpan', {}, orang('petugas', 'petugas'), /tidak punya hak/);
+});
+
+test('sisa cuti masa uji tidak terbawa ke tahun resmi', () => {
+  const s = siap('2026-12-23T08:00:00'), { ya, admin } = s;
+  isiPegawai(ya, admin); ya('cuti.saldo', { nip: NIP.siti, tahun: 2027, awal: 12 }, admin);
+  assert.deepEqual(ya('surat.buat', isiCuti({ tanggal: '2026-12-23', mulai: '2027-01-04', selesai: '2027-01-08' }), admin), { nomor: 'UJI-850/01/DISDIK/2026', cuti: { tahun: 2027, lama: 5, sisa: 7 } });
+  s.keadaan.sekarang = jam('2027-01-01T09:00:00'); const a = ya('masuk', { username: 'admin', sandi: acak('a') }).token;
+  const k = ya('cuti.sisa', { nip: NIP.siti, tahun: 2027 }, a); assert.deepEqual([k.awal, k.terpakai], [null, 0]);
+  s.keadaan.sekarang = jam('2026-12-23T09:00:00'); s.konteks.hapusUji(); assert.equal(s.keadaan.buku.a.getSheetByName('Uji Saldo Cuti'), null);
 });
 
 test('halaman daftar dan kode baru', () => {
