@@ -479,3 +479,43 @@ test('pelepasan berkas: hanya dua tahun ke belakang, data surat tetap ada', () =
   assert.deepEqual([b.berkas, b.pihak], ['dilepas', 'Kepala SDN 05']); tidak('surat.berkas', a, t, /diarsipkan di luar/);
   assert.equal(ya('berkas.ringkas', {}, t).tahun[0].dilepas, 2);
 });
+
+test('berkas surat keluar lama: disalin sekali, unggahan terakhir dipakai, lalu ditautkan setelah impor', () => {
+  const s = siap('2026-12-23T09:00:00');
+  const H = ['Email Address', 'TANGGAL SURAT', 'PENERIMA', 'PERIHAL', 'NOMOR SURAT'], t = hariLama('2026-01-07');
+  s.sheetLama('N420', 'F', [H, [, t, 'SDN 1', 'Undangan', '420/01/DISDIK/2026'], [, t, 'SDN 2', 'Laporan', '420/02/DISDIK/2026'], [, t, 'SDN 3', 'Lain', '420/03/DISDIK/2026']]);
+  s.sheetLama('NSK', 'F', [['Email Address', 'TANGGAL SK', 'TENTANG', 'NOMOR SURAT'], [, t, 'Panitia', '420/01/SK/DISDIK/2026']]);
+  const id = n => n.padEnd(28, 'x'), url = n => 'https://drive.google.com/open?id=' + id(n);
+  for (const n of ['satuLama', 'satuBaru', 'dua', 'sk']) s.berkasBaru(id(n), { nama: n + '.PDF', getBytes: () => Buffer.from(n), getContentType: () => 'application/pdf' });
+  s.sheetLama('A420', 'F', [['Timestamp', 'Email Address', 'TANGGAL SURAT', 'NOMOR URUT SURAT', 'UPLOAD SCAN SURAT'],
+    [t, 'fo@x', t, '01', url('satuLama')], [t, 'fo@x', t, '02', url('dua')], [t, 'fo@x', t, '01', url('satuBaru')], [t, 'fo@x', t, '3a', url('rusak')], [t, 'fo@x', t, '03', url('hilang')]]);
+  s.sheetLama('ASK', 'F', [['Email Address', 'TANGGAL SK', 'NOMOR URUT SK', 'UPLOAD SCAN SK'], ['fo@x', t, '01', url('sk')]]);
+  s.konteks.SUMBER = { 2026: { 420: ['N420'], '420SK': ['NSK'] } }; s.konteks.SUMBER_BERKAS = { 2026: { 420: 'A420', '420SK': 'ASK' } };
+  const asli = s.konteks.DriveApp.getFileById;
+  s.konteks.DriveApp.getFileById = x => { if (x === id('hilang')) throw new Error('tidak ada'); return asli(x); };
+  s.konteks.berkasLama(); s.konteks.berkasLama();
+  const salinan = () => Object.keys(s.keadaan.berkas).filter(k => k.includes('/')).map(k => k.replace(/.*Surat keluar/, ''));
+  assert.deepEqual(salinan(), [' 2026/420/420-01.pdf', ' 2026/420/420-02.pdf', ' 2026/420SK/420SK-01.pdf']);
+  assert.equal(s.keadaan.buku.a.getSheetByName('Surat 2026'), null, 'nomor 2026 belum diimpor sebelum tahunnya selesai');
+  s.keadaan.sekarang = jam('2027-01-01T00:30:00'); s.konteks.tugasHarian(); s.konteks.tugasHarian();
+  const a = s.ya('masuk', { username: 'admin', sandi: acak('a') }).token;
+  const b = s.ya('surat.daftar', { tahun: 2026 }, a).baris;
+  assert.deepEqual(b.map(x => [x.kode + x.urut, x.berkas]).sort(), [['4201', 'ya'], ['4202', 'ya'], ['4203', ''], ['420SK1', 'ya']]);
+  const satu = b.find(x => x.kode + x.urut === '4201');
+  assert.equal(Buffer.from(s.ya('surat.berkas', { tahun: 2026, kunci: satu.kunci }, a).isi, 'base64').toString(), 'satuBaru');
+  assert.equal(salinan().length, 3);
+});
+
+test('hapus data uji: hanya buku uji dan berkasnya, setelah dicadangkan', () => {
+  const s = siap('2026-12-23T09:00:00'); lama(s); s.konteks.imporRiwayat();
+  const k = umum({ tanggal: '2026-12-23' }); s.ya('surat.buat', k, s.admin);
+  s.ya('surat.unggah', { tahun: 2026, kunci: k.kunci, isi: Buffer.from('%PDF-1.4 uji').toString('base64') }, s.admin);
+  assert.equal(Object.keys(s.keadaan.berkas).length, 1);
+  s.konteks.hapusUji();
+  assert.equal(Object.keys(s.keadaan.berkas).length, 0);
+  assert.match(s.keadaan.salinan.join(), /sebelum hapus data uji/);
+  assert.equal(s.ya('surat.daftar', { tahun: 2026 }, s.admin).jumlah, 0);
+  assert.equal(s.ya('surat.daftar', { tahun: 2025 }, s.admin).jumlah, 4);
+  assert.equal(s.ya('surat.buat', umum({ tanggal: '2026-12-23' }), s.admin).nomor, 'UJI-420/01/DISDIK/2026');
+  s.keadaan.sekarang = jam('2027-01-02T09:00:00'); assert.throws(() => s.konteks.hapusUji(), /Masa uji sudah selesai/);
+});

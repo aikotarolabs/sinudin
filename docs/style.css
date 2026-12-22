@@ -192,6 +192,10 @@ td.tgl { white-space: nowrap; }
 .tanda.kurang { background: var(--kuning-muda); color: #6b4e00; }
 .tanda.stop { background: var(--merah-muda); color: #8a2530; }
 .halaman { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+.tab { display: flex; gap: 4px; margin-bottom: 28px; overflow-x: auto; border-bottom: 1px solid var(--garis); scrollbar-width: none; }
+.tab a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; white-space: nowrap; color: var(--redup); text-decoration: none; font-weight: 550; border-bottom: 3px solid transparent; }
+.tab a:hover { color: var(--tinta); }
+.tab a[aria-current] { color: var(--tinta); font-weight: 700; border-color: var(--biru); }
 .bagian { margin-bottom: 44px; max-width: 860px; }
 .bagian .kepala { margin-bottom: 12px; }
 
