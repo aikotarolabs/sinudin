@@ -84,12 +84,12 @@ progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .masuk .muka { position: relative; background: #e3eaf5; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
 .masuk .alam { position: relative; min-height: 0; }
 .masuk .alam img { position: absolute; inset: auto 0 0; width: 100%; height: 100%; max-height: max(48vw, 350px); object-fit: cover; object-position: 100% 0; }
-.masuk .alam canvas { position: absolute; inset: 0 0 auto; width: 100%; height: 42%; mask-image: linear-gradient(#000 35%, transparent), linear-gradient(90deg, #000 32%, transparent 58%); mask-composite: intersect; }
+.masuk .alam canvas { position: absolute; inset: 0 0 auto; width: 100%; height: 42%; mask-image: linear-gradient(#000 35%, transparent), linear-gradient(90deg, #000 32%, transparent 58%), radial-gradient(circle at 80px 60px, transparent 64px, #000 120px); mask-composite: intersect; }
 .masuk .muka > .alas { position: relative; display: grid; gap: 6px; padding: 32px 48px 40px; background: var(--biru); color: #fff; }
 .masuk .muka > .alas::before { content: ""; position: absolute; inset: auto 0 calc(100% - 1px); height: 34px; background: url("gambar/sobek.svg") center / 100% 100%; }
-.masuk .lambang { position: absolute; top: 40px; left: 40px; z-index: 1; display: flex; gap: 16px; padding: 14px; background: var(--kertas); border-radius: 16px; box-shadow: 0 12px 28px -14px #1c284280; }
-.masuk .lambang img { height: 80px; }
-.masuk .muka h1 { font-size: 4rem; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+.masuk .lambang { position: absolute; top: 40px; left: 40px; z-index: 1; display: flex; gap: 10px; }
+.masuk .lambang img { height: 40px; }
+.masuk .muka h1 { color: var(--kuning); font-size: 4rem; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
 .masuk .muka p, .masuk .muka small { color: #dde6f8; }
 .masuk .muka small { margin-top: 8px; font-size: .8rem; }
 @media (min-width: 761px) { .masuk .muka br.hp { display: none; } }
@@ -249,8 +249,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .masuk { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .masuk .muka { min-height: 350px; }
   .masuk .alam canvas { display: none; }
-  .masuk .lambang { top: 20px; left: 20px; gap: 12px; padding: 10px; }
-  .masuk .lambang img { height: 64px; }
+  .masuk .lambang { top: 20px; left: 20px; }
+  .masuk .lambang img { height: 32px; }
   .masuk .muka > .alas { padding: 18px 24px; }
   .masuk .muka h1 { font-size: 2.4rem; }
   .masuk .badan { padding: 32px 24px; align-items: start; }
