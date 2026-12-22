@@ -65,7 +65,8 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .masuk .muka > div::before { content: ""; position: absolute; inset: auto 0 calc(100% - 1px); height: 34px; background: url("gambar/sobek.svg") center / 100% 100%; }
 .masuk .muka > img { position: absolute; top: 40px; left: 40px; z-index: 1; width: 108px; height: 108px; padding: 14px; background: var(--kertas); border-radius: 16px; box-shadow: 0 12px 28px -14px #1c284280; }
 .masuk .muka h1 { font-size: 4rem; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
-.masuk .muka p { max-width: 38ch; color: #dde6f8; }
+.masuk .muka p { color: #dde6f8; }
+@media (min-width: 761px) { .masuk .muka br.hp { display: none; } }
 .masuk .badan { padding: 56px 24px; display: grid; place-items: center; }
 .masuk .badan > .formulir { width: min(380px, 100%); }
 .masuk .badan h2 { font-size: 1.6rem; letter-spacing: -.02em; }

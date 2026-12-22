@@ -141,7 +141,7 @@ function halamanMasuk(judul, form, pesan) {
   $('#app').replaceChildren(h('div', { class: 'masuk' },
     h('div', { class: 'muka' }, songket,
       h('img', { src: 'logo.png', alt: 'Logo Kabupaten Solok Selatan' }),
-      h('div', {}, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas, Dinas Pendidikan Kabupaten Solok Selatan'))),
+      h('div', {}, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
   tenun(songket, { sel: 8, kilau: true });
 }
