@@ -15,7 +15,9 @@ var PILIHAN_BARIS = [25, 50, 75, 100];
 var KOLOM = {
   surat: ['kunci', 'kode', 'urut', 'nomor', 'tanggal', 'pihak', 'perihal', 'tujuan', 'mulai', 'selesai',
     'kelompok', 'jenis_cuti', 'status', 'alasan', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada',
-    'penugas', 'nomor_asli', 'berkas'],
+    'penugas', 'nomor_asli', 'berkas', 'nip'],
+  pegawai: ['nip', 'nama', 'jabatan', 'aktif'],
+  saldo: ['tahun', 'nip', 'awal', 'dasar', 'berkas', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada'],
   akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai'],
   kode: ['kode', 'nama', 'jenis', 'aktif'],
   libur: ['tanggal', 'keterangan'],
@@ -34,7 +36,12 @@ var KODE_AWAL = [
   ['900', 'Keuangan', 'umum', 'ya']
 ];
 
-var JENIS_CUTI = ['Tahunan', 'Sakit', 'Alasan Penting', 'Melahirkan', 'Besar', 'Di Luar Tanggungan Negara'];
+// Keduanya mengurangi jatah cuti tahunan. Angkanya: paling lambat berapa hari sebelum mulai nomor diminta (SIMPEG Solok Selatan).
+var TENGGAT_CUTI = { 'Tahunan': 7, 'Tahunan - Tidak Terencana': 0 };
+// Peraturan BKN 24/2017 (PNS) dan 7/2022 (PPPK): 12 hari kerja, 18 dengan sisa tahun lalu, 24 bila dua tahun tidak dipakai atau ditangguhkan.
+var HAK_CUTI = 12;
+var DASAR_SALDO = { 'Sisa cuti tahun lalu': 18, 'Tidak dipakai 2 tahun atau ditangguhkan': 24 };
+var JENIS_CUTI = ['Tahunan', 'Tahunan - Tidak Terencana', 'Sakit', 'Alasan Penting', 'Melahirkan', 'Besar', 'Di Luar Tanggungan Negara'];
 var CUTI_KALENDER = ['Melahirkan', 'Besar', 'Di Luar Tanggungan Negara'];
 var PENERIMA_AWAL = ['Sekdis', 'Kabid PAUD PNF', 'Kabid SD', 'Kabid SMP', 'Kabid Pembinaan DIKDAS',
   'Kasi Sarana Prasarana DIKDAS', 'Kasubag Umum dan Kepegawaian'];
@@ -57,12 +64,18 @@ var AKSI = {
   'sandi.ganti': { peran: SEMUA, jalan: gantiSandi, saatWajibGanti: true },
   'surat.daftar': { peran: SEMUA, jalan: suratDaftar },
   'surat.buat': { peran: ['admin', 'petugas', 'fo'], jalan: suratBuat },
-  'surat.kelompok': { peran: ['admin', 'petugas', 'fo'], jalan: suratKelompok },
   'surat.ubah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUbah },
   'surat.status': { peran: ['admin', 'petugas', 'fo'], jalan: suratStatus },
   'surat.unggah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggah },
   'surat.unggahBesar': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggahBesar },
   'surat.berkas': { peran: SEMUA, jalan: suratBerkas },
+  'pegawai.daftar': { peran: ['admin', 'petugas', 'fo'], jalan: pegawaiDaftar },
+  'pegawai.simpan': { peran: ['admin'], jalan: pegawaiSimpan },
+  'pegawai.impor': { peran: ['admin'], jalan: pegawaiImpor },
+  'cuti.daftar': { peran: SEMUA, jalan: cutiDaftar },
+  'cuti.sisa': { peran: SEMUA, jalan: cutiSisa },
+  'cuti.saldo': { peran: ['admin', 'petugas', 'fo'], jalan: cutiSaldo },
+  'cuti.berkas': { peran: SEMUA, jalan: cutiBerkas },
   'agenda.daftar': { peran: SEMUA, jalan: agendaDaftar },
   'agenda.berkas': { peran: SEMUA, jalan: agendaBerkas },
   'agenda.buat': { peran: ['admin', 'fo'], jalan: agendaBuat },
@@ -242,6 +255,10 @@ function siapkan() {
     var penerima = tab('Penerima Disposisi', KOLOM.penerima, true);
     PENERIMA_AWAL.forEach(function (n) { tambah(penerima, KOLOM.penerima, { nama: n }); });
   }
+  // Kolom baru diberi judul di buku yang sudah ada.
+  buku().getSheets().filter(function (l) { return /^(Uji|Surat) \d{4}$/.test(l.getName()); }).forEach(function (l) {
+    l.getRange(1, 1, 1, KOLOM.surat.length).setValues([KOLOM.surat]);
+  });
   var ada = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'tugasHarian'; });
   if (!ada) ScriptApp.newTrigger('tugasHarian').timeBased().everyDays(1).atHour(0).create();
   // Pemasangan dari sebelum ada super admin: akun pertama adalah pemilik aplikasi.
@@ -394,6 +411,7 @@ function dataAwal(p, u) {
     kode: baca(tabKode(), KOLOM.kode).map(bersih),
     libur: baca(tabLibur(), KOLOM.libur).map(bersih),
     jenisCuti: JENIS_CUTI,
+    dasarSaldo: DASAR_SALDO,
     penerima: baca(tabPenerima(), KOLOM.penerima).map(function (x) { return x.nama; }),
     kop: kop()
   };
@@ -494,12 +512,14 @@ function cariKode(kode) {
   return k;
 }
 
-function isianSurat(p, jenis) {
-  var o = { tanggal: tanggal(p.tanggal, 'Tanggal surat'), pihak: '', perihal: '', tujuan: '', mulai: '', selesai: '', kelompok: '', jenis_cuti: '' };
+function isianSurat(p, jenis, lama) {
+  var o = { tanggal: tanggal(p.tanggal, 'Tanggal surat'), pihak: '', perihal: '', tujuan: '', mulai: '', selesai: '', kelompok: '', jenis_cuti: '', nip: '' };
   if (jenis === 'sk') {
     o.perihal = teks(p.perihal, 'Tentang', 1000, true);
   } else if (jenis === 'cuti') {
-    o.pihak = teks(p.pihak, 'Nama pegawai', 300, true);
+    o.nip = String(p.nip || '').replace(/\s/g, '');
+    // Nama pada surat lama tidak ikut berubah saat data pegawai diperbarui.
+    o.pihak = lama && lama.nip === o.nip && o.nip ? lama.pihak : cariPegawai(o.nip, true).nama;
     o.kelompok = pilihan(p.kelompok, ['Dinas', 'PTK'], 'kelompok pegawai');
     o.jenis_cuti = pilihan(p.jenis_cuti, JENIS_CUTI, 'jenis cuti');
   } else if (jenis === 'perjadin') {
@@ -517,6 +537,9 @@ function isianSurat(p, jenis) {
     var t = Number(o.tanggal.slice(0, 4));
     if (Number(o.mulai.slice(0, 4)) < t - 1 || Number(o.selesai.slice(0, 4)) > t + 4) {
       throw galat('Tahun pada tanggal mulai atau selesai tidak wajar. Periksa lagi.');
+    }
+    if (potongJatah(o) && o.mulai.slice(0, 4) !== o.selesai.slice(0, 4)) {
+      throw galat('Cuti tahunan yang melewati pergantian tahun dibuat dua nomor, karena jatahnya dihitung per tahun.');
     }
   }
   return o;
@@ -538,8 +561,13 @@ function suratBuat(p, u) {
       if (r.kunci === p.kunci) lama = r;
       if (r.kode === k.kode) urut = Math.max(urut, Number(r.urut));
     });
-    if (lama) return { nomor: nomorSurat(lama.kode, Number(lama.urut), t) };
     o.kunci = p.kunci;
+    if (lama) return { nomor: nomorSurat(lama.kode, Number(lama.urut), t), cuti: potongJatah(o) ? wajibSisa(o) : null };
+    var cuti = null;
+    if (potongJatah(o)) {
+      wajibTenggat(o);
+      cuti = wajibSisa(o);
+    }
     o.kode = k.kode;
     o.urut = urut + 1;
     o.nomor = nomorSurat(k.kode, o.urut, t);
@@ -547,7 +575,7 @@ function suratBuat(p, u) {
     o.dibuat_oleh = u.username;
     o.dibuat_pada = sekarang();
     tambah(s, KOLOM.surat, o);
-    return { nomor: o.nomor };
+    return { nomor: o.nomor, cuti: cuti };
   });
 }
 
@@ -565,7 +593,7 @@ function suratDaftar(p) {
     bacaSemua(t).reverse().forEach(function (r) {
       if (p.kode && r.kode !== p.kode) return;
       if (p.belum && (r.status === 'Batal' || r.berkas)) return;
-      var isi = [r.nomor, r.pihak, r.perihal, r.tujuan].join(' ').toLowerCase();
+      var isi = [r.nomor, r.pihak, r.perihal, r.tujuan, r.nip].join(' ').toLowerCase();
       if (!kata.every(function (w) { return isi.indexOf(w) >= 0; })) return;
       r.tahun = t;
       r.sementara = belumFinal && dariRiwayat(r);
@@ -590,18 +618,6 @@ function halaman(hasil, p, lengkapi) {
       return bersih(r);
     })
   };
-}
-
-function suratKelompok(p) {
-  var nama = teks(p.nama, 'Nama', 300).toLowerCase();
-  var kini = tahunKini();
-  for (var t = kini; t >= kini - 1; t--) {
-    var r = baca(tab(namaTab(t), KOLOM.surat), KOLOM.surat).reverse().filter(function (x) {
-      return x.kelompok && x.pihak.toLowerCase() === nama;
-    })[0];
-    if (r) return { kelompok: r.kelompok };
-  }
-  return { kelompok: '' };
 }
 
 // Super admin boleh mengoreksi semua surat. Peran lain hanya surat tahun berjalan, walau bukunya sedang dibuka sementara.
@@ -644,8 +660,9 @@ function suratUbah(p, u) {
     var c = cariSurat(p);
     wajibBolehKoreksi(c, u, true);
     wajibFinal(c, false, u);
-    var baru = dariRiwayat(c.r) ? isianRiwayat(p, c.r) : isianSurat(p, cariKode(c.r.kode).jenis);
+    var baru = dariRiwayat(c.r) ? isianRiwayat(p, c.r) : isianSurat(p, cariKode(c.r.kode).jenis, c.r);
     if (baru.tanggal && Number(baru.tanggal.slice(0, 4)) !== c.t) throw galat('Tanggal surat harus tetap di tahun ' + c.t + '.');
+    if (!dariRiwayat(c.r)) wajibBolehUbahCuti(c.r, baru, u);
     var beda = terapkan(c.r, baru);
     if (!beda.length) return {};
     simpanSurat(c, u);
@@ -661,6 +678,10 @@ function suratStatus(p, u) {
     var c = cariSurat(p);
     wajibBolehKoreksi(c, u, true);
     wajibBolehStatus(status, c.r, u);
+    if (potongJatah(c.r) && c.r.nip) {
+      if (status === 'Aktif') wajibSisa(c.r);
+      else if (hariIni() >= c.r.mulai && PERAN_TINGGI.indexOf(u.peran) < 0) throw galat('Cuti ini sudah dimulai. Pembatalannya hanya oleh admin.', 'HAK');
+    }
     c.r.status = status;
     c.r.alasan = status === 'Batal' ? alasan : '';
     simpanSurat(c, u);
@@ -1033,6 +1054,232 @@ function lamaHari(r, jenis, libur, t) {
     if (!libur[new Date(d).toISOString().slice(0, 10)]) n++;
   }
   return n;
+}
+
+/* ---------- Pegawai dan sisa cuti ---------- */
+
+function tabPegawai(buat) { return tab('Pegawai', KOLOM.pegawai, buat); }
+// Selama masa uji sisa cuti dicatat terpisah, jadi tahun resmi mulai dari kosong.
+function tabSaldo(buat) { return tab((masaUji(tahunKini()) ? 'Uji ' : '') + 'Saldo Cuti', KOLOM.saldo, buat); }
+function potongJatah(r) { return Object.prototype.hasOwnProperty.call(TENGGAT_CUTI, r.jenis_cuti); }
+
+function wajibNip(nilai) {
+  var nip = String(nilai || '').replace(/\s/g, '');
+  if (!/^\d{18}$/.test(nip)) throw galat('NIP terdiri dari 18 angka.');
+  return nip;
+}
+
+function cariPegawai(nilai, wajibAktif) {
+  var nip = wajibNip(nilai);
+  var x = baca(tabPegawai(), KOLOM.pegawai).filter(function (r) { return r.nip === nip; })[0];
+  if (!x) throw galat('NIP ' + nip + ' tidak ada di data pegawai. Minta admin menambahkannya di Pengaturan.');
+  if (wajibAktif && x.aktif !== 'ya') throw galat(x.nama + ' tidak aktif di data pegawai. Hubungi admin.');
+  return x;
+}
+
+function pegawaiDaftar() {
+  return baca(tabPegawai(), KOLOM.pegawai).map(function (r) { return [r.nip, r.nama, r.jabatan, r.aktif]; });
+}
+
+function pegawaiSimpan(p, u) {
+  var o = { nip: wajibNip(p.nip), nama: teks(p.nama, 'Nama', 150, true), jabatan: teks(p.jabatan, 'Jabatan', 200), aktif: pilihan(p.aktif, ['ya', 'tidak'], 'status pegawai') };
+  return denganKunci(function () {
+    var s = tabPegawai(true);
+    var x = baca(s, KOLOM.pegawai).filter(function (r) { return r.nip === o.nip; })[0];
+    if (p.baru && x) throw galat('NIP itu sudah ada atas nama ' + x.nama + '.');
+    if (!p.baru && !x) throw galat('Pegawai tidak ditemukan.');
+    if (x) tulis(s, KOLOM.pegawai, o, x._baris); else tambah(s, KOLOM.pegawai, o);
+    catat(u.username, x ? 'Ubah pegawai' : 'Tambah pegawai', o.nip + ' ' + (x && x.nama !== o.nama ? x.nama + ' menjadi ' : '') + o.nama + (o.aktif === 'ya' ? '' : ', tidak aktif'));
+    return {};
+  });
+}
+
+// Pegawai dicocokkan lewat NIP. Yang tidak ada di berkas baru dinonaktifkan, bukan dihapus, jadi data cutinya tetap utuh.
+function pegawaiImpor(p, u) {
+  if (!Array.isArray(p.baris) || !p.baris.length) throw galat('Tidak ada data pegawai di berkas ini.');
+  if (p.baris.length > 10000) throw galat('Paling banyak 10.000 pegawai.');
+  var ada = {};
+  var masuk = p.baris.map(function (b) {
+    var o = { nip: wajibNip(b && b[0]), nama: teks(b[1], 'Nama', 150, true), jabatan: teks(b[2], 'Jabatan', 200), aktif: 'ya' };
+    if (ada[o.nip]) throw galat('NIP ' + o.nip + ' tertulis dua kali di berkas.');
+    ada[o.nip] = true;
+    return o;
+  });
+  return denganKunci(function () {
+    var s = tabPegawai(true);
+    var lama = {};
+    var tertinggal = [];
+    baca(s, KOLOM.pegawai).forEach(function (r) { lama[r.nip] = r; if (!ada[r.nip]) tertinggal.push(r); });
+    var hasil = {
+      jumlah: masuk.length,
+      baru: masuk.filter(function (o) { return !lama[o.nip]; }).length,
+      nama: masuk.filter(function (o) { return lama[o.nip] && lama[o.nip].nama !== o.nama; }).map(function (o) { return [o.nip, lama[o.nip].nama, o.nama]; }),
+      nonaktif: tertinggal.filter(function (r) { return r.aktif === 'ya'; }).map(function (r) { return [r.nip, r.nama]; })
+    };
+    if (p.periksa) return hasil;
+    tertinggal.forEach(function (r) { r.aktif = 'tidak'; });
+    tulisBanyak(s, KOLOM.pegawai, masuk.concat(tertinggal));
+    catat(u.username, 'Perbarui data pegawai', hasil.jumlah + ' pegawai: ' + hasil.baru + ' baru, ' + hasil.nama.length + ' ganti nama, ' + hasil.nonaktif.length + ' dinonaktifkan');
+    return hasil;
+  });
+}
+
+// Semua cuti aktif yang dimulai pada tahun t, per NIP. Buku sebelum 2027 tidak memuat NIP.
+function cutiPerNip(t) {
+  var libur = petaLibur();
+  var hasil = {};
+  [t - 1, t, t + 1].forEach(function (x) {
+    if (x < TAHUN_MULAI && !masaUji(x)) return;
+    baca(tab(namaTab(x), KOLOM.surat), KOLOM.surat).forEach(function (r) {
+      if (!r.nip || r.status !== 'Aktif' || Number(r.mulai.slice(0, 4)) !== t) return;
+      (hasil[r.nip] = hasil[r.nip] || []).push({ kunci: r.kunci, nomor: r.nomor, jenis: r.jenis_cuti, mulai: r.mulai, selesai: r.selesai,
+        kelompok: r.kelompok, lama: lamaHari(r, 'cuti', libur, x), potong: potongJatah(r) });
+    });
+  });
+  Object.keys(hasil).forEach(function (n) { hasil[n].sort(function (a, b) { return a.mulai < b.mulai ? -1 : a.mulai > b.mulai ? 1 : 0; }); });
+  return hasil;
+}
+
+function saldoTahun(t) {
+  var peta = {};
+  baca(tabSaldo(), KOLOM.saldo).forEach(function (r) { if (Number(r.tahun) === t) peta[r.nip] = r; });
+  return peta;
+}
+
+function hitungCuti(saldo, daftar, kecuali) {
+  var terpakai = (daftar || []).reduce(function (n, c) { return n + (c.potong && c.kunci !== kecuali ? c.lama : 0); }, 0);
+  return { awal: saldo ? Number(saldo.awal) : null, terpakai: terpakai, sisa: saldo ? Number(saldo.awal) - terpakai : null };
+}
+
+function hitungNip(nip, t, kecuali) { return hitungCuti(saldoTahun(t)[nip], cutiPerNip(t)[nip], kecuali); }
+
+function wajibSisa(o) {
+  var t = Number(o.mulai.slice(0, 4));
+  var lama = lamaHari(o, 'cuti', petaLibur(), t);
+  if (!lama) throw galat('Tidak ada hari kerja pada tanggal cuti itu.');
+  var h = hitungNip(o.nip, t, o.kunci);
+  if (h.sisa === null) throw galat('Isi dulu sisa cuti awal tahun ' + t + ' untuk ' + o.pihak + '.');
+  if (lama > h.sisa) throw galat('Sisa cuti ' + t + ' ' + o.pihak + ' tinggal ' + Math.max(0, h.sisa) + ' hari, sedangkan cuti ini ' + lama + ' hari kerja.');
+  return { tahun: t, lama: lama, sisa: h.sisa - lama };
+}
+
+function wajibTenggat(o) {
+  var hari = TENGGAT_CUTI[o.jenis_cuti];
+  var batas = new Date(Date.parse(o.mulai + 'T00:00:00Z') - hari * 86400000).toISOString().slice(0, 10);
+  if (hariIni() <= batas) return;
+  throw galat(hari ? 'Nomor cuti tahunan diminta paling lambat ' + hari + ' hari sebelum mulai. Untuk keperluan mendadak, pilih Tahunan - Tidak Terencana.'
+    : 'Cuti tahunan tidak terencana dicatat paling lambat pada hari pertama cuti.');
+}
+
+function wajibBolehUbahCuti(r, baru, u) {
+  if (!potongJatah(r) && !potongJatah(baru)) return;
+  if (!['nip', 'mulai', 'selesai', 'jenis_cuti', 'kelompok'].some(function (k) { return baru[k] !== r[k]; })) return;
+  if (u.peran !== 'super') {
+    // Cuti tidak terencana boleh dicatat pada hari H, jadi salah ketiknya juga boleh dibetulkan hari itu.
+    var mulai = potongJatah(r) && (TENGGAT_CUTI[r.jenis_cuti] ? hariIni() >= r.mulai : hariIni() > r.mulai);
+    if (mulai) throw galat('Cuti ini sudah dimulai, jadi tidak dapat diubah lagi.', 'KUNCI');
+    if (potongJatah(baru) && (baru.jenis_cuti !== r.jenis_cuti || baru.nip !== r.nip || baru.mulai < r.mulai)) wajibTenggat(baru);
+  }
+  if (r.status === 'Aktif' && potongJatah(baru)) {
+    baru.kunci = r.kunci;
+    wajibSisa(baru);
+  }
+}
+
+function statusPegawai(nip) { return Number(nip.slice(12, 14)) > 12 ? 'PPPK' : 'PNS'; }
+
+function cutiSisa(p) {
+  var x = cariPegawai(p.nip);
+  var t = Number(p.tahun);
+  if (!(t >= 2000 && t < 2100)) throw galat('Pilih tahun.');
+  var saldo = saldoTahun(t)[x.nip];
+  var daftar = cutiPerNip(t)[x.nip] || [];
+  var h = hitungCuti(saldo, daftar);
+  var guru = /^GURU\b/i.test(x.jabatan);
+  var pppk = statusPegawai(x.nip) === 'PPPK';
+  var ingat = [];
+  if (guru && pppk) ingat.push('Guru PPPK di sekolah yang mendapat libur dianggap sudah memakai cuti tahunannya (Peraturan BKN 7/2022 Pasal 10).');
+  if (!pppk && (t - 1) + '01' < x.nip.slice(8, 14)) ingat.push('Cuti tahunan diberikan setelah bekerja 1 tahun terus-menerus. Menurut NIP, pegawai ini diangkat ' + x.nip.slice(12, 14) + '/' + x.nip.slice(8, 12) + '.');
+  if (!pppk && daftar.some(function (c) { return c.jenis === 'Besar'; })) ingat.push('PNS yang memakai cuti besar tidak berhak atas cuti tahunan di tahun yang sama.');
+  return {
+    nip: x.nip, nama: x.nama, jabatan: x.jabatan, status: statusPegawai(x.nip), tahun: t,
+    kelompok: guru ? 'PTK' : daftar.length ? daftar[daftar.length - 1].kelompok : '',
+    awal: h.awal, terpakai: h.terpakai, sisa: h.sisa, sisaLalu: hitungNip(x.nip, t - 1).sisa,
+    dasar: saldo ? saldo.dasar : '', berkas: saldo ? keadaanBerkas(saldo.berkas) : '',
+    dicatat: saldo ? { oleh: saldo.dibuat_oleh, pada: saldo.dibuat_pada } : null, cuti: daftar, ingat: ingat
+  };
+}
+
+function cutiDaftar(p) {
+  var t = Number(p.tahun);
+  var kata = String(p.cari || '').toLowerCase().split(/\s+/).filter(Boolean);
+  var saldo = saldoTahun(t);
+  var cuti = cutiPerNip(t);
+  var hasil = baca(tabPegawai(), KOLOM.pegawai).filter(function (r) {
+    var isi = (r.nip + ' ' + r.nama).toLowerCase();
+    return (r.aktif === 'ya' || saldo[r.nip]) && kata.every(function (w) { return isi.indexOf(w) >= 0; });
+  }).map(function (r) {
+    var h = hitungCuti(saldo[r.nip], cuti[r.nip]);
+    return { nip: r.nip, nama: r.nama, jabatan: r.jabatan, awal: h.awal, terpakai: h.terpakai, sisa: h.sisa };
+  }).filter(function (r) {
+    return !p.belum || (p.belum === 'belum' ? r.awal === null : r.awal !== null && (p.belum === 'isi' || r.sisa <= 0));
+  });
+  // Yang sudah punya catatan tampil lebih dulu.
+  return halaman(hasil.filter(function (r) { return r.awal !== null; }).concat(hasil.filter(function (r) { return r.awal === null; })), p);
+}
+
+function cutiBerkas(p) {
+  var s = saldoTahun(Number(p.tahun))[String(p.nip)];
+  if (!s) throw galat('Sisa cuti belum diisi.');
+  return kirimBerkas(s, p);
+}
+
+// Petugas mengisi satu kali per pegawai per tahun. Perubahan sesudahnya hanya oleh admin, dengan alasan.
+function cutiSaldo(p, u) {
+  var x = cariPegawai(p.nip, true);
+  var t = Number(p.tahun);
+  if (t !== tahunKini() && t !== tahunKini() + 1 && u.peran !== 'super') throw galat('Sisa cuti hanya diisi untuk tahun berjalan.');
+  var awal = /^\d{1,2}$/.test(String(p.awal)) ? Number(p.awal) : -1;
+  if (awal < 0 || awal > 24) throw galat('Sisa cuti diisi 0 sampai 24 hari kerja.');
+  var dasar = '';
+  if (awal > HAK_CUTI) {
+    dasar = pilihan(p.dasar, Object.keys(DASAR_SALDO), 'dasar sisa cuti lebih dari ' + HAK_CUTI + ' hari');
+    if (awal > DASAR_SALDO[dasar]) throw galat(dasar + ': paling banyak ' + DASAR_SALDO[dasar] + ' hari kerja termasuk jatah tahun ini.');
+  }
+  var bita = p.isi ? bacaPdf(p.isi, true, MAKS_BERKAS) : null;
+  return denganKunci(function () {
+    var s = tabSaldo(true);
+    var lama = saldoTahun(t)[x.nip];
+    if (lama && PERAN_TINGGI.indexOf(u.peran) < 0) throw galat('Sisa cuti awal tahun ini sudah diisi. Perubahan hanya oleh admin.', 'HAK');
+    var alasan = lama ? teks(p.alasan, 'Alasan', 300, true) : '';
+    if (awal > HAK_CUTI) {
+      if (!bita && !(lama && lama.berkas)) throw galat('Lampirkan dokumen cuti tahun lalu sebagai bukti sisa cuti lebih dari ' + HAK_CUTI + ' hari.');
+      var lalu = hitungNip(x.nip, t - 1).sisa;
+      if (lalu !== null && awal - HAK_CUTI > Math.max(0, lalu)) {
+        throw galat('Menurut catatan SINUDIN, sisa cuti ' + (t - 1) + ' ' + x.nama + ' hanya ' + Math.max(0, lalu) + ' hari. Sisa awal ' + t + ' paling banyak ' + (HAK_CUTI + Math.max(0, lalu)) + ' hari.');
+      }
+    }
+    var terpakai = hitungNip(x.nip, t).terpakai;
+    if (awal < terpakai) throw galat('Cuti yang sudah dipakai ' + terpakai + ' hari, jadi sisa awal tidak boleh kurang dari itu.');
+    var o = lama || { tahun: t, nip: x.nip, dibuat_oleh: u.username, dibuat_pada: sekarang() };
+    var sebelum = lama ? lama.awal : '';
+    var buang = lama && (bita || awal <= HAK_CUTI) ? lama.berkas : '';
+    o.awal = awal;
+    o.dasar = dasar;
+    if (awal <= HAK_CUTI) o.berkas = '';
+    else if (bita) {
+      o.berkas = folderAnak('FOLDER_CUTI_' + t, 'Bukti sisa cuti ' + t, folderInduk())
+        .createFile(Utilities.newBlob(bita, 'application/pdf', 'Sisa cuti ' + t + ' - ' + x.nip + '.pdf')).getId();
+    }
+    if (lama) {
+      o.diubah_oleh = u.username;
+      o.diubah_pada = sekarang();
+      tulis(s, KOLOM.saldo, o, lama._baris);
+    } else tambah(s, KOLOM.saldo, o);
+    if (buang) buangBerkas(buang);
+    catat(u.username, (lama ? 'Ubah' : 'Isi') + ' sisa cuti ' + t, x.nip + ' ' + x.nama + ': ' + (lama ? sebelum + ' menjadi ' : '') + awal + ' hari' + (alasan ? '. ' + alasan : ''));
+    return {};
+  });
 }
 
 /* ---------- Akun ---------- */
@@ -1518,6 +1765,8 @@ function hapusUji() {
       buku().deleteSheet(x[0]);
       return baris.length;
     });
+    baca(tabSaldo(), KOLOM.saldo).forEach(function (r) { buangBerkas(r.berkas); });
+    if (tabSaldo()) buku().deleteSheet(tabSaldo());
     catat('sistem', 'Hapus data uji ' + t, jumlah.join(' dan ') + ' surat');
     console.log('Data uji dihapus: ' + jumlah.join(' dan ') + ' surat');
   });
