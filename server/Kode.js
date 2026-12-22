@@ -10,6 +10,7 @@ var UMUR_SESI_JAM = 12;
 var BATAS_GAGAL = 5;
 var KUNCI_AKUN_MENIT = 15;
 var BARIS_PER_HALAMAN = 50;
+var PILIHAN_BARIS = [25, 50, 75, 100];
 
 var KOLOM = {
   surat: ['kunci', 'kode', 'urut', 'nomor', 'tanggal', 'pihak', 'perihal', 'tujuan', 'mulai', 'selesai',
@@ -571,19 +572,20 @@ function suratDaftar(p) {
       hasil.push(r);
     });
   });
-  return halaman(hasil, p.hal, function (r) {
+  return halaman(hasil, p, function (r) {
     r.jenis = jenis[r.kode] || 'umum';
     r.lama = lamaHari(r, r.jenis, libur, r.tahun);
     r.berkas = keadaanBerkas(r.berkas);
   });
 }
 
-function halaman(hasil, ke, lengkapi) {
-  var hal = Math.max(1, Number(ke) || 1);
+function halaman(hasil, p, lengkapi) {
+  var hal = Math.max(1, Number(p.hal) || 1);
+  var per = PILIHAN_BARIS.indexOf(Number(p.per)) >= 0 ? Number(p.per) : BARIS_PER_HALAMAN;
   return {
     jumlah: hasil.length,
-    perHalaman: BARIS_PER_HALAMAN,
-    baris: hasil.slice((hal - 1) * BARIS_PER_HALAMAN, hal * BARIS_PER_HALAMAN).map(function (r) {
+    perHalaman: per,
+    baris: hasil.slice((hal - 1) * per, hal * per).map(function (r) {
       if (lengkapi) lengkapi(r);
       return bersih(r);
     })
@@ -740,7 +742,7 @@ function agendaDaftar(p) {
       hasil.push(r);
     });
   });
-  return halaman(hasil, p.hal, function (r) { r.berkas = keadaanBerkas(r.berkas); });
+  return halaman(hasil, p, function (r) { r.berkas = keadaanBerkas(r.berkas); });
 }
 
 function cariAgenda(p) {

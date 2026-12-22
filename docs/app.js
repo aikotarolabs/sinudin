@@ -338,8 +338,19 @@ function halamanBuat(main) {
 
 /* ---------- Daftar surat ---------- */
 
-const saring = { tahun: '', kode: '', belum: '', cari: '', hal: 1 };
-const saringMasuk = { tahun: '', belum: '', cari: '', hal: 1 };
+const saring = { tahun: '', kode: '', belum: '', cari: '', hal: 1, per: 25 };
+const saringMasuk = { tahun: '', belum: '', cari: '', hal: 1, per: 25 };
+
+// Nomor halaman tampil per sepuluh: 1-10, 11-20, dan seterusnya.
+function nomorHalaman(kini, akhir, buka) {
+  const awal = kini - (kini - 1) % 10;
+  const panah = (i, label, ke) => h('button', { type: 'button', class: 'tombol ikon', 'aria-label': label, title: label, disabled: ke < 1 || ke > akhir, onclick: () => buka(ke) }, ikon(i));
+  return h('nav', { class: 'nomor-halaman', 'aria-label': 'Halaman' },
+    panah('caret-double-left', 'Sepuluh halaman sebelumnya', awal - 10), panah('caret-left', 'Mundur', kini - 1),
+    h('div', { class: 'angka' }, Array.from({ length: Math.min(10, akhir - awal + 1) }, (_, n) => awal + n).map(n =>
+      h('button', { type: 'button', class: 'tombol' + (n === kini ? ' utama' : ''), 'aria-label': `Halaman ${n}`, 'aria-current': n === kini && 'page', onclick: () => buka(n) }, String(n)))),
+    panah('caret-right', 'Maju', kini + 1), panah('caret-double-right', 'Sepuluh halaman berikutnya', awal + 10));
+}
 
 function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, petunjuk, kepala, baris }) {
   saring.tahun ||= String(D.tahun[0].tahun);
@@ -360,11 +371,12 @@ function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, pet
     if (!r.jumlah) return hasil.replaceChildren(h('div', { class: 'lembar' }, h('div', { class: 'kosong' }, h('img', { src: 'gambar/kosong.webp', alt: '', width: 640, height: 372 }),
       saring.cari || penyaring.some(x => saring[x.nama]) ? 'Tidak ada surat yang cocok. Coba kata lain atau tahun lain.' : 'Belum ada surat di tahun ini.')));
     const akhir = Math.ceil(r.jumlah / r.perHalaman);
-    const pindah = n => () => { saring.hal += n; muat(); scrollTo(0, 0); };
+    const buka = n => { saring.hal = n; muat(); scrollTo(0, 0); };
     hasil.replaceChildren(
       h('div', { class: 'lembar' }, h('table', {}, h('thead', {}, h('tr', {}, kepala.map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.baris.map(b => baris(b, muat))))),
       h('div', { class: 'halaman' }, h('span', { class: 'redup kecil' }, `${r.jumlah.toLocaleString('id-ID')} surat, halaman ${saring.hal} dari ${akhir}`),
-        h('div', { class: 'deret' }, saring.hal > 1 && tombol('Sebelumnya', pindah(-1)), saring.hal < akhir && tombol('Berikutnya', pindah(1)))));
+        r.jumlah > 25 && h('label', { class: 'per redup kecil' }, 'Lihat', pilih('per', [25, 50, 75, 100].map(n => [n, n]), saring.per, { onchange: ubah('per') }), 'baris'),
+        akhir > 1 && nomorHalaman(saring.hal, akhir, buka)));
   };
 
   main.append(h('div', { class: 'kepala' }, h('h1', {}, judul), tombolKepala?.(muat)),
