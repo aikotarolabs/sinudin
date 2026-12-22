@@ -10,7 +10,7 @@
 
 **Bahan timbul:** permukaan sewarna dasar `#e9eef8`, terangkat oleh bayangan ganda (`--timbul`), dan cekung saat ditekan (`--cekung`). Dipakai untuk tombol, ubin kode, dan wadah tabel. Isian tetap bergaris tepi agar batasnya jelas.
 
-**Dari referensi pemilik:** ubin ikon dan bilah bawah HP dengan tombol terangkat, halaman buku agenda berspiral untuk "Baru dibuat", dan tepi kertas sobek di halaman masuk.
+**Dari referensi pemilik:** ubin ikon berlidah map dan bilah bawah HP dengan tombol terangkat, halaman buku agenda berspiral untuk "Baru dibuat", dan tepi kertas sobek di halaman masuk.
 
 **Gerak:**
 - Utama: roda angka saat nomor terbit, sekitar 1 detik.
