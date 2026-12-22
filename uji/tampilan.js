@@ -60,6 +60,22 @@ const folder = process.argv[2] || '.';
     await p.getByLabel('Nama').fill('Staf FO'); await p.getByLabel('Username').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
 
+    // Foto contoh: kertas miring di atas meja gelap.
+    const fotoKertas = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1500; c.height = 2000; const g = c.getContext('2d'); g.fillStyle = '#4a3a2c'; g.fillRect(0, 0, 1500, 2000);
+      g.beginPath(); g.moveTo(260, 240); g.lineTo(1240, 320); g.lineTo(1330, 1730); g.lineTo(170, 1640); g.closePath(); g.fillStyle = '#f4f3ee'; g.fill(); g.fillStyle = '#333'; for (let i = 0; i < 22; i++) g.fillRect(360, 460 + i * 48, 480 + i * 37 % 300, 12); return c.toDataURL('image/png'); });
+    require('fs').writeFileSync(`${folder}/foto-kertas.png`, Buffer.from(fotoKertas.split(',')[1], 'base64'));
+
+    // SK besar diunggah per potongan dan diambil kembali utuh.
+    await p.getByRole('link', { name: 'Buat nomor' }).click(); await p.locator('.kode button', { hasText: '420SK' }).click(); await p.getByLabel('Tentang').fill('Panitia ujian'); await p.getByRole('button', { name: 'Buat nomor', exact: true }).click(); await p.locator('.hasil').waitFor();
+    const isiSk = Buffer.concat([Buffer.from('%PDF-1.4\n'), require('crypto').randomBytes(5e6)]);
+    await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByLabel('Cari surat').fill(''); await p.waitForTimeout(700); await p.getByLabel('Kode surat').selectOption('420SK'); await p.getByText('1 surat, halaman').waitFor(); await p.locator('tbody tr').first().click();
+    await p.getByRole('button', { name: 'Unggah berkas' }).click(); await p.getByRole('button', { name: 'Unggah berkas' }).click(); await p.getByText('Pilih PDF atau foto').waitFor();
+    await p.getByLabel('Scan surat').setInputFiles({ name: 'sk.pdf', mimeType: 'application/pdf', buffer: isiSk }); await foto('10-berkas-sk'); await p.getByRole('button', { name: 'Unggah berkas' }).click(); await p.getByText('Ada berkas', { exact: true }).waitFor();
+    await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ambil berkas' }).click(); await p.getByRole('link', { name: 'Buka berkas' }).waitFor(); await foto('11-berkas-sk');
+    const [sk] = await Promise.all([p.waitForEvent('download'), p.getByRole('link', { name: 'Unduh' }).click()]); assert.ok(require('fs').readFileSync(await sk.path()).equals(isiSk)); await p.getByRole('button', { name: 'Tutup' }).click();
+    await p.getByLabel('Berkas', { exact: true }).selectOption('berkas'); await p.getByText('Tidak ada surat yang cocok').waitFor(); await p.getByLabel('Kode surat').selectOption(''); await p.getByText('2 surat, halaman').waitFor(); await foto('12-belum-berkas');
+    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByText('Penyimpanan Google terpakai').waitFor(); await p.getByText('1 tersimpan').waitFor();
+
     // Front office di HP: catat surat dengan dua foto, lalu disposisi menyusul.
     const f = await (await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true, acceptDownloads: true })).newPage(); f.on('pageerror', e => galat.push(e.message));
     await f.goto('http://localhost:8080'); await f.getByLabel('Username').fill('depan'); await f.getByLabel('Password').fill(sandiFo); await f.getByRole('button', { name: 'Masuk' }).click();
@@ -68,14 +84,19 @@ const folder = process.argv[2] || '.';
     const catat = async (nomor, asal, perihal) => { await f.getByLabel('Tanggal surat').fill('2027-01-04'); await f.getByLabel('Nomor surat').fill(nomor); await f.getByLabel('Asal surat').fill(asal); await f.getByLabel('Perihal').fill(perihal); };
     await f.getByRole('button', { name: 'Catat surat masuk' }).click(); await catat('000/12/SETDA/2027', 'Sekretariat Daerah', 'Undangan rapat koordinasi awal tahun');
     await foto('fo1-catat', f); await f.locator('dialog').evaluate(d => d.scrollTo(0, 9999)); await foto('fo2-disposisi', f);
-    await f.getByLabel('Scan surat').setInputFiles([`${folder}/8-atur.png`, `${folder}/3-hasil.png`]);
+    await f.getByLabel('Scan surat').setInputFiles([`${folder}/foto-kertas.png`, `${folder}/3-hasil.png`]); await f.locator('.halaman-foto li').nth(1).waitFor();
+    await f.locator('.halaman-foto li').first().scrollIntoViewIfNeeded(); await foto('fo2a-foto', f);
+    const rasio = await f.locator('.halaman-foto canvas').first().evaluate(c => c.width / c.height); assert.ok(rasio > 0.79 && rasio < 0.86, 'kertas terpotong sesuai tepinya, rasio ' + rasio);
+    await f.getByRole('button', { name: 'Atur tepi halaman 1' }).click(); await f.locator('.scanic-handle').nth(3).waitFor(); await foto('fo2b-tepi', f);
+    const titik = await f.locator('.scanic-handle').first().boundingBox(); await f.mouse.move(titik.x + 10, titik.y + 10); await f.mouse.down(); await f.mouse.move(titik.x + 40, titik.y + 60, { steps: 8 }); await foto('fo2c-geser', f); await f.mouse.up();
+    await f.getByRole('button', { name: 'Pakai tepi ini' }).click(); await f.getByRole('button', { name: 'Atur tepi halaman 1' }).waitFor();
     await f.getByRole('button', { name: 'Simpan surat masuk' }).click(); await f.locator('dialog output', { hasText: /^01$/ }).waitFor(); await foto('fo3-nomor', f);
     assert.equal(await f.locator('dialog .galat').count(), 0);
     await f.getByRole('button', { name: 'Catat surat lain' }).click(); await catat('', 'Orang tua siswa', 'Permohonan izin penelitian'); await f.getByRole('button', { name: 'Simpan surat masuk' }).click(); await f.locator('dialog output', { hasText: /^02$/ }).waitFor(); await f.getByRole('button', { name: 'Selesai' }).click();
     await f.locator('tbody tr').nth(1).click(); await f.getByRole('button', { name: 'Isi disposisi' }).click(); await f.getByLabel('Kabid SD').check(); await f.getByLabel('Penerima lain').fill('Budi'); await f.getByRole('button', { name: 'Simpan disposisi' }).click();
     await f.getByText('Kabid SD; Budi').waitFor(); await foto('fo4-daftar', f);
     await f.getByLabel('Kelengkapan').selectOption('disposisi'); await f.getByText('1 surat, halaman').waitFor(); await f.getByLabel('Kelengkapan').selectOption(''); await f.getByText('2 surat, halaman').waitFor();
-    await f.locator('tbody tr').nth(1).click(); await f.getByRole('button', { name: 'Ambil scan' }).click(); await f.getByRole('link', { name: 'Buka PDF' }).waitFor(); await foto('fo5-rincian', f);
+    await f.locator('tbody tr').nth(1).click(); await f.getByRole('button', { name: 'Ambil berkas' }).click(); await f.getByRole('link', { name: 'Buka berkas' }).waitFor(); await foto('fo5-rincian', f);
     const [unduhan] = await Promise.all([f.waitForEvent('download'), f.getByRole('link', { name: 'Unduh' }).click()]); await unduhan.saveAs(`${folder}/scan.pdf`);
 
     await p.getByRole('link', { name: 'Surat masuk' }).click(); await p.locator('tbody tr').nth(1).waitFor(); await foto('9-surat-masuk');
@@ -106,6 +127,11 @@ const folder = process.argv[2] || '.';
     await p.evaluate(x => { location.href = x; }, qr); await p.getByText('Cetakan ini asli').waitFor();
     await p.evaluate(x => { location.href = x + 'x'; }, qr); await p.getByText('Tidak cocok dengan data').waitFor();
     await q.evaluate(() => { location.hash = 'atur'; }); await q.getByRole('heading', { name: 'Pengaturan' }).waitFor(); await foto('hp5-atur', q); await q.getByRole('button', { name: 'Atur di kalender' }).click(); await foto('hp6-kalender', q);
+    // Pelepasan berkas: jawaban server ditiru karena tahun contoh belum cukup lama.
+    await p.evaluate(() => { const asli = minta; window.minta = (k, d, b) => k === 'berkas.ringkas' ? Promise.resolve({ terpakai: 9e9, batas: 16106127360, tahun: [{ tahun: 2025, ada: 1234, dilepas: 0, boleh: true, folder: [['Surat keluar', 'https://drive.google.com/drive/folders/x'], ['Surat masuk', 'https://drive.google.com/drive/folders/y']] }] })
+      : k === 'berkas.lepas' ? (window.dilepas = d, Promise.resolve({})) : asli(k, d, b); location.hash = 'atur'; });
+    await p.getByRole('button', { name: 'Unduh dan lepas' }).click(); await foto('13-lepas'); await p.getByLabel('Salinan berkas').check(); await p.getByLabel('Ketik 2025').fill('2025'); await p.getByRole('button', { name: 'Lepas berkas' }).click();
+    await p.waitForFunction(() => window.dilepas); assert.deepEqual(await p.evaluate(() => window.dilepas), { tahun: 2025, ketik: '2025', tersimpan: true });
     assert.deepEqual(galat, []);
     console.log('Uji tampilan lulus');
   } catch (e) { for (const c of b.contexts()) for (const x of c.pages()) await x.screenshot({ path: `${folder}/gagal.png` }); throw e; }

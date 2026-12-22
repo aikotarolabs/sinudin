@@ -22,6 +22,13 @@ Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatn
 - `imporRiwayat` menyalin tahun yang sudah selesai dan belum pernah diimpor. Bila satu nomor saja tidak berurutan, tahun itu tidak ditulis sama sekali. Fungsi ini juga berjalan setiap dini hari, jadi riwayat 2026 masuk sendiri pada 1 Januari 2027.
 - Buku rekap dicetak dari menu Buku rekap. QR hanya terbit untuk buku yang terkunci, dan tidak cocok lagi bila data berubah setelah dicetak.
 
+## Berkas surat
+
+- Scan disimpan di folder Drive "SINUDIN - Berkas Surat", dipisah per tahun dan kode. Surat biasa maksimal 1 MB, SK maksimal 100 MB (dikirim per potongan 2 MB lewat server).
+- Foto dari HP dipotong sesuai tepi kertas di browser memakai Scanic 1.8.0 (MIT, `docs/vendor/scanic.js`).
+- Berkas dua tahun ke belakang diunduh admin, lalu dilepas dari menu Pengaturan. Data suratnya tidak pernah dihapus.
+- Berkas besar memakai Drive API, jadi manifes meminta izin `script.external_request` dan layanan lanjutan Drive. Setelah manifes berubah, jalankan `siapkan` sekali untuk memberi izin sebelum membuat versi baru.
+
 ## Menguji
 
 ```

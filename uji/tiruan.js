@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 
 module.exports = function buatServer() {
-  const keadaan = { sekarang: null, terkunci: false, prop: {}, buku: {}, salinan: [], berkas: {}, pemicu: [], log: [] };
+  const keadaan = { sekarang: null, terkunci: false, prop: {}, buku: {}, salinan: [], berkas: {}, ingatan: {}, pemicu: [], log: [] };
   const kini = () => keadaan.sekarang ?? Date.now();
   class Tanggal extends Date {
     constructor(...a) { a.length ? super(...a) : super(kini()); }
@@ -29,7 +29,7 @@ module.exports = function buatServer() {
           if (v.length !== nb || v.some(x => x.length !== nk)) throw new Error('Ukuran data tidak cocok');
           v.forEach((baris, i) => {
             if (baris.some(x => String(x).startsWith('='))) throw new Error('Rumus masuk ke lembar');
-            s.isi[b - 1 + i] = [...baris];
+            const isi = s.isi[b - 1 + i] ||= []; baris.forEach((x, j) => { isi[k - 1 + j] = x; });
           });
           return r;
         }
@@ -46,13 +46,37 @@ module.exports = function buatServer() {
       getSheets: () => lembar
     };
   };
+  const berkasBaru = (id, blob) => keadaan.berkas[id] = {
+    getId: () => id, getBlob: () => blob, getSize: () => blob.getBytes().length, getMimeType: () => blob.getContentType(),
+    setTrashed: () => { delete keadaan.berkas[id]; }, makeCopy: (n, f) => berkasBaru((f ? f.getId() + '/' : '') + n, blob)
+  };
   const folder = nama => ({
     getId: () => nama, createFolder: n => folder(nama + '/' + n),
-    createFile: blob => {
-      const id = nama + '/' + blob.nama + '#' + crypto.randomUUID();
-      return keadaan.berkas[id] = { getId: () => id, getBlob: () => blob, setTrashed: () => { delete keadaan.berkas[id]; } };
-    }
+    createFile: blob => berkasBaru(nama + '/' + blob.nama + '#' + crypto.randomUUID(), blob),
+    setTrashed: () => { Object.keys(keadaan.berkas).filter(k => k.startsWith(nama + '/')).forEach(k => delete keadaan.berkas[k]); }
   });
+  // Tiruan Drive REST: sesi unggah bertahap dan pengambilan sebagian.
+  const sesiUnggah = {};
+  const jawaban = (kode, lain) => ({ getResponseCode: () => kode, getHeaders: () => ({}), getContentText: () => '', ...lain });
+  const ambilUrl = (url, o) => {
+    if (o.headers.Authorization && o.headers.Authorization !== 'Bearer token-uji') return jawaban(401);
+    const berkas = /files\/(.+)\?alt=media$/.exec(url);
+    if (berkas) {
+      const [, dari, sampai] = /bytes=(\d+)-(\d+)/.exec(o.headers.Range);
+      return jawaban(206, { getContent: () => keadaan.berkas[decodeURIComponent(berkas[1])].getBlob().getBytes().slice(+dari, +sampai + 1) });
+    }
+    if (url.endsWith('uploadType=resumable')) {
+      const alamat = 'https://unggah/' + crypto.randomUUID();
+      sesiUnggah[alamat] = { ...JSON.parse(o.payload), isi: [] };
+      return jawaban(200, { getHeaders: () => ({ Location: alamat }) });
+    }
+    const s = sesiUnggah[url], [, dari, sampai, total] = /bytes (\d+)-(\d+)\/(\d+)/.exec(o.headers['Content-Range']).map(Number);
+    if (dari > s.isi.length || sampai - dari + 1 !== o.payload.length) return jawaban(400);
+    if (dari === s.isi.length) s.isi = Buffer.concat([Buffer.from(s.isi), Buffer.from(o.payload)]);
+    if (sampai + 1 < total) return jawaban(308);
+    s.id ||= berkasBaru(s.parents[0] + '/' + s.name + '#' + crypto.randomUUID(), { getBytes: () => s.isi, getContentType: () => s.mimeType }).getId();
+    return jawaban(200, { getContentText: () => JSON.stringify({ id: s.id }) });
+  };
   const web = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   const konteks = vm.createContext({
     Date: Tanggal,
@@ -62,7 +86,7 @@ module.exports = function buatServer() {
       openById: id => keadaan.buku[id], flush() {}
     },
     PropertiesService: { getScriptProperties: () => ({
-      getProperty: k => keadaan.prop[k] ?? null,
+      getProperty: k => keadaan.prop[k] ?? null, getProperties: () => ({ ...keadaan.prop }),
       setProperty: (k, v) => { keadaan.prop[k] = String(v); },
       deleteProperty: k => { delete keadaan.prop[k]; }
     }) },
@@ -81,11 +105,14 @@ module.exports = function buatServer() {
       base64Encode: b => Buffer.from(b).toString('base64')
     },
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => t }) },
+    CacheService: { getScriptCache: () => ({ get: k => keadaan.ingatan[k] ?? null, put: (k, v) => { keadaan.ingatan[k] = v; } }) },
+    UrlFetchApp: { fetch: ambilUrl },
     ScriptApp: {
+      getOAuthToken: () => 'token-uji',
       getProjectTriggers: () => keadaan.pemicu.map(n => ({ getHandlerFunction: () => n })),
       newTrigger: n => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => keadaan.pemicu.push(n) }) }) }) })
     },
-    DriveApp: { getFolderById: folder, createFolder: folder, getFileById: id => keadaan.berkas[id] || ({
+    DriveApp: { getStorageUsed: () => 3.2e9, getStorageLimit: () => 16106127360, getFolderById: folder, createFolder: folder, getFileById: id => keadaan.berkas[id] || ({
       makeCopy: n => { keadaan.salinan.push(n); return { getId: () => n }; },
       setTrashed: () => { keadaan.salinan = keadaan.salinan.filter(n => n !== id); }
     }) }
@@ -100,7 +127,7 @@ module.exports = function buatServer() {
     b.insertSheet(tab).isi = baris;
   };
   return {
-    keadaan, konteks, sheetLama,
+    keadaan, konteks, sheetLama, berkasBaru,
     kirim: (aksi, data, token) => JSON.parse(konteks.doPost({ postData: { contents: JSON.stringify({ aksi, data, token }) } }))
   };
 };

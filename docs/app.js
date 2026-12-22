@@ -82,18 +82,18 @@ async function salin(teks) {
 
 /* ---------- Server ---------- */
 
-async function minta(aksi, data) {
+async function minta(aksi, data, batas = 60000) {
   if (!window.SINUDIN_API) throw new Error('Alamat server belum diisi di config.js.');
   let r;
   try {
     const jawab = await fetch(window.SINUDIN_API, {
       method: 'POST',
       body: JSON.stringify({ aksi, data, token: sesi }),
-      signal: AbortSignal.timeout(60000)
+      signal: AbortSignal.timeout(batas)
     });
     r = await jawab.json();
   } catch {
-    throw new Error('Tidak terhubung ke server. Periksa internet, lalu coba lagi.');
+    throw Object.assign(new Error('Tidak terhubung ke server. Periksa internet, lalu coba lagi.'), { jenis: 'JARINGAN' });
   }
   if (r.ok) return r.data;
   if (r.jenis === 'SESI') { keluar(r.pesan); }
@@ -248,6 +248,10 @@ function tampil() {
 }
 addEventListener('hashchange', () => ganti(() => { tampil(); $('main')?.focus({ preventScroll: true }); scrollTo(0, 0); }));
 
+const KEADAAN_BERKAS = { ya: 'Sudah diunggah', dilepas: 'Diarsipkan di luar SINUDIN', '': 'Belum ada' };
+// Berkas boleh menyusul untuk tahun berjalan dan tahun lalu.
+const bolehBerkas = b => b.status !== 'Batal' && (b.tahun >= Number(D.hariIni.slice(0, 4)) - 1 || !D.tahun.find(t => t.tahun === b.tahun)?.terkunci);
+
 /* ---------- Isian surat ---------- */
 
 function isianSurat(kode, s = {}) {
@@ -320,7 +324,7 @@ function halamanBuat(main) {
 
 /* ---------- Daftar surat ---------- */
 
-const saring = { tahun: '', kode: '', cari: '', hal: 1 };
+const saring = { tahun: '', kode: '', belum: '', cari: '', hal: 1 };
 const saringMasuk = { tahun: '', belum: '', cari: '', hal: 1 };
 
 function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, petunjuk, kepala, baris }) {
@@ -340,7 +344,7 @@ function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, pet
 
   const gambar = r => {
     if (!r.jumlah) return hasil.replaceChildren(h('div', { class: 'lembar' }, h('div', { class: 'kosong' }, h('img', { src: 'gambar/kosong.webp', alt: '', width: 640, height: 372 }),
-      saring.cari || saring[penyaring.nama] ? 'Tidak ada surat yang cocok. Coba kata lain atau tahun lain.' : 'Belum ada surat di tahun ini.')));
+      saring.cari || penyaring.some(x => saring[x.nama]) ? 'Tidak ada surat yang cocok. Coba kata lain atau tahun lain.' : 'Belum ada surat di tahun ini.')));
     const akhir = Math.ceil(r.jumlah / r.perHalaman);
     const pindah = n => () => { saring.hal += n; muat(); scrollTo(0, 0); };
     hasil.replaceChildren(
@@ -352,7 +356,7 @@ function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, pet
   main.append(h('div', { class: 'kepala' }, h('h1', {}, judul), tombolKepala?.(muat)),
     h('div', { class: 'saring' },
       pilih('tahun', [...D.tahun.map(t => [t.tahun, `Tahun ${t.tahun}`]), ['semua', 'Semua tahun']], saring.tahun, { 'aria-label': 'Tahun', onchange: ubah('tahun') }),
-      pilih(penyaring.nama, penyaring.daftar, saring[penyaring.nama], { 'aria-label': penyaring.label, onchange: ubah(penyaring.nama) }),
+      penyaring.map(x => pilih(x.nama, x.daftar, saring[x.nama], { 'aria-label': x.label, onchange: ubah(x.nama) })),
       h('div', { class: 'cari' }, ikon('magnifying-glass'), h('input', { type: 'search', 'aria-label': 'Cari surat', placeholder: petunjuk, value: saring.cari,
         oninput: e => { clearTimeout(tunda); tunda = setTimeout(() => ubah('cari')(e), 500); } }))),
     hasil);
@@ -365,10 +369,11 @@ const barisSurat = (b, buka, nomor, ...sel) => h('tr', { class: 'klik' + (b.stat
 function halamanSurat(main) {
   halamanDaftar(main, {
     judul: 'Surat keluar', aksi: 'surat.daftar', saring, petunjuk: 'Cari nomor, nama, atau perihal',
-    penyaring: { nama: 'kode', label: 'Kode surat', daftar: [['', 'Semua kode'], ...D.kode.map(k => [k.kode, `${k.kode} ${k.nama}`])] },
+    penyaring: [{ nama: 'kode', label: 'Kode surat', daftar: [['', 'Semua kode'], ...D.kode.map(k => [k.kode, `${k.kode} ${k.nama}`])] },
+      { nama: 'belum', label: 'Berkas', daftar: [['', 'Semua surat'], ['berkas', 'Belum ada berkas']] }],
     kepala: ['Nomor surat', 'Tanggal', 'Penerima / nama', 'Perihal'],
     baris: (b, muat) => barisSurat(b, () => rincian(b, muat), b.nomor,
-      h('td', { class: 'tgl' }, tgl(b.tanggal)), h('td', {}, b.pihak),
+      h('td', { class: 'tgl' }, tgl(b.tanggal), b.berkas === 'ya' && h('div', { class: 'redup kecil' }, 'Ada berkas')), h('td', {}, b.pihak),
       h('td', {}, ringkas(b), b.mulai && h('div', { class: 'redup kecil' }, `${tgl(b.mulai)} sampai ${tgl(b.selesai)}${b.lama === '' ? '' : `, ${b.lama} hari`}`)))
   });
 }
@@ -383,7 +388,7 @@ function rincian(b, segarkan) {
     ['Kelompok', KELOMPOK[b.kelompok]], ['Jenis cuti', b.jenis_cuti], ['Tujuan', b.tujuan],
     ['Waktu', b.mulai && `${tgl(b.mulai, 'long')} sampai ${tgl(b.selesai, 'long')}`], ['Lama', b.lama !== '' && `${b.lama} hari`],
     ['Status', b.status === 'Batal' ? `Batal: ${b.alasan}` : b.status], ['Dibuat', dibuat(b)],
-    ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`], ['Nomor di Sheet lama', b.nomor_asli]
+    ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`], ['Nomor di Sheet lama', b.nomor_asli], ['Berkas', (b.berkas || bolehBerkas(b)) && KEADAAN_BERKAS[b.berkas]]
   ].filter(([k, v]) => k && v);
   const terbuka = !D.tahun.find(t => t.tahun === b.tahun)?.terkunci;
   const kunci = { tahun: b.tahun, kunci: b.kunci };
@@ -392,6 +397,9 @@ function rincian(b, segarkan) {
 
   bukaDialog(b.nomor, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'deret' }, tombol('Salin nomor', () => salin(b.nomor), { i: 'copy' }),
+      b.berkas === 'ya' && tombolAmbil('surat', kunci, b.nomor.replaceAll('/', '-')),
+      D.pengguna.peran !== 'tamu' && bolehBerkas(b) && tombol(b.berkas ? 'Ganti berkas' : 'Unggah berkas', () => formBerkas({ jenis: 'surat', judul: 'Berkas ' + b.nomor, kunci,
+        maks: b.jenis === 'sk' ? MAKS_BERKAS_SK : MAKS_BERKAS, ada: b.berkas, selesai }), { i: 'upload-simple' }),
       admin() && terbuka && [
         tombol('Ubah isi', () => bukaDialog('Ubah ' + b.nomor, formulir(isianSurat(kode, b), 'Simpan perubahan', async f => {
           await minta('surat.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
@@ -408,13 +416,12 @@ function rincian(b, segarkan) {
 /* ---------- Surat masuk ---------- */
 
 const pencatat = () => ['admin', 'fo'].includes(D.pengguna.peran);
-const MAKS_BERKAS = 1048576;
 
 function halamanAgenda(main) {
   halamanDaftar(main, {
     judul: 'Surat masuk', aksi: 'agenda.daftar', saring: saringMasuk, petunjuk: 'Cari nomor, asal, perihal, atau disposisi',
     tombolKepala: muat => pencatat() && tombol('Catat surat masuk', () => formAgenda(muat), { gaya: 'utama', i: 'plus' }),
-    penyaring: { nama: 'belum', label: 'Kelengkapan', daftar: [['', 'Semua surat'], ['disposisi', 'Belum disposisi'], ['berkas', 'Belum ada scan']] },
+    penyaring: [{ nama: 'belum', label: 'Kelengkapan', daftar: [['', 'Semua surat'], ['disposisi', 'Belum disposisi'], ['berkas', 'Belum ada scan']] }],
     kepala: ['No. urut', 'Diterima', 'Asal dan nomor surat', 'Perihal', 'Disposisi'],
     baris: (b, muat) => barisSurat(b, () => rincianAgenda(b, muat), b.agenda,
       h('td', { class: 'tgl' }, tgl(b.diterima)), h('td', {}, b.asal, h('div', { class: 'redup kecil' }, b.nomor || 'Tanpa nomor')), h('td', {}, b.perihal),
@@ -443,75 +450,15 @@ function isianDisposisi(isi = '') {
   return { el, nilai: () => [...[...el.querySelectorAll(':checked')].map(x => x.value), el.lastChild.value.trim()].filter(Boolean) };
 }
 
-const isianBerkas = wajib => isian('Scan surat', h('input', { type: 'file', name: 'berkas', accept: 'application/pdf,image/*', multiple: true, required: wajib }),
-  'PDF maksimal 1 MB, atau foto dari HP. Beberapa foto digabung menjadi satu PDF.');
-
-async function bacaBerkas(berkas) {
-  berkas = berkas.filter(f => f.size);
-  if (!berkas.length) return null;
-  const pdf = berkas.some(f => f.type === 'application/pdf');
-  if (pdf && berkas.length > 1) throw new Error('Pilih satu PDF saja, atau beberapa foto.');
-  const isi = pdf ? berkas[0] : await fotoKePdf(berkas);
-  if (isi.size > MAKS_BERKAS) throw new Error('PDF lebih dari 1 MB. Pindai ulang dengan kualitas lebih rendah, atau foto suratnya dengan HP.');
-  return new Promise((ya, gagal) => {
-    const r = new FileReader();
-    r.onload = () => ya(r.result.slice(r.result.indexOf(',') + 1));
-    r.onerror = () => gagal(new Error('Berkas tidak dapat dibaca.'));
-    r.readAsDataURL(isi);
-  });
-}
-
-// Foto dikecilkan bertahap sampai seluruh halaman muat dalam 1 MB, lalu disusun sebagai halaman A4.
-async function fotoKePdf(foto) {
-  let gambar;
-  try { gambar = await Promise.all(foto.map(f => createImageBitmap(f, { imageOrientation: 'from-image' }))); }
-  catch { throw new Error('Foto tidak dapat dibaca. Pakai format JPG atau PNG.'); }
-  for (const [sisi, mutu] of [[1754, 0.7], [1600, 0.55], [1300, 0.5], [1100, 0.45], [900, 0.4]]) {
-    const halaman = [];
-    for (const g of gambar) {
-      const skala = Math.min(1, sisi / Math.max(g.width, g.height));
-      const k = h('canvas', { width: Math.round(g.width * skala), height: Math.round(g.height * skala) });
-      const c = k.getContext('2d');
-      c.fillStyle = '#fff'; c.fillRect(0, 0, k.width, k.height); c.drawImage(g, 0, 0, k.width, k.height);
-      halaman.push({ l: k.width, t: k.height, jpg: new Uint8Array(await (await new Promise(r => k.toBlob(r, 'image/jpeg', mutu))).arrayBuffer()) });
-    }
-    const pdf = susunPdf(halaman);
-    if (pdf.size <= MAKS_BERKAS) return pdf;
-  }
-  throw new Error('Terlalu banyak halaman untuk 1 MB. Kurangi jumlah fotonya.');
-}
-
-function susunPdf(halaman) {
-  const enc = new TextEncoder(), bagian = [], letak = [];
-  let panjang = 0;
-  const tulis = x => { const b = typeof x === 'string' ? enc.encode(x) : x; bagian.push(b); panjang += b.length; };
-  const objek = (n, ...isi) => { letak[n] = panjang; tulis(`${n} 0 obj\n`); isi.forEach(tulis); tulis('\nendobj\n'); };
-  tulis('%PDF-1.4\n');
-  objek(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  objek(2, `<< /Type /Pages /Count ${halaman.length} /Kids [${halaman.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
-  halaman.forEach(({ l, t, jpg }, i) => {
-    const n = 3 + i * 3, [pl, pt] = l > t ? [842, 595] : [595, 842], s = Math.min(pl / l, pt / t);
-    const gambar = `q ${(l * s).toFixed(2)} 0 0 ${(t * s).toFixed(2)} ${((pl - l * s) / 2).toFixed(2)} ${((pt - t * s) / 2).toFixed(2)} cm /G Do Q`;
-    objek(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pl} ${pt}] /Contents ${n + 1} 0 R /Resources << /XObject << /G ${n + 2} 0 R >> >> >>`);
-    objek(n + 1, `<< /Length ${gambar.length} >>\nstream\n${gambar}\nendstream`);
-    objek(n + 2, `<< /Type /XObject /Subtype /Image /Width ${l} /Height ${t} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream');
-  });
-  const awal = panjang;
-  tulis(`xref\n0 ${letak.length}\n0000000000 65535 f \n` + letak.slice(1).map(x => String(x).padStart(10, '0') + ' 00000 n \n').join(''));
-  tulis(`trailer\n<< /Size ${letak.length} /Root 1 0 R >>\nstartxref\n${awal}\n%%EOF`);
-  return new Blob(bagian, { type: 'application/pdf' });
-}
-
 function formAgenda(segarkan) {
   const kunci = crypto.randomUUID();
-  const disposisi = isianDisposisi();
-  const form = formulir([...isianAgenda(), isianBerkas(false), disposisi.el,
+  const disposisi = isianDisposisi(), berkas = isianBerkas();
+  const form = formulir([...isianAgenda(), berkas.el, disposisi.el,
     h('p', { class: 'redup kecil' }, 'Scan dan disposisi boleh menyusul.')], 'Simpan surat masuk', async f => {
-    const isi = await bacaBerkas([...form.elements.berkas.files]);
-    delete f.berkas;
+    const isi = await berkas.isi();
     const r = await minta('agenda.buat', { ...f, kunci, disposisi: disposisi.nilai() });
     let gagal = '';
-    if (isi) await minta('agenda.unggah', { tahun: r.tahun, kunci, isi }).catch(err => { gagal = err.message; });
+    if (isi) await unggahBerkas('agenda', { tahun: r.tahun, kunci }, isi).catch(err => { gagal = err.message; });
     segarkan();
     bukaDialog('Surat masuk tercatat', h('div', { class: 'hasil polos' }, h('p', {}, 'Nomor urut catatan'), rodaNomor(r.agenda)),
       gagal && h('p', { class: 'galat', role: 'alert' }, `Surat sudah tercatat, tetapi scan belum terunggah. ${gagal} Unggah lagi dari daftar surat masuk.`),
@@ -528,7 +475,7 @@ function rincianAgenda(b, segarkan) {
   const selesai = pesan => { dialog.close(); kabari(pesan); segarkan(); };
   const data = [
     ['Diterima', tgl(b.diterima, 'long')], ['Tanggal surat', tgl(b.tanggal, 'long')], ['Nomor surat', b.nomor || 'Tanpa nomor'], ['Asal surat', b.asal], ['Perihal', b.perihal],
-    ['Disposisi', b.disposisi ? b.disposisi.split('; ').map(n => h('div', {}, n)) : 'Belum ada'], ['Scan', b.berkas ? 'Sudah diunggah' : 'Belum ada'],
+    ['Disposisi', b.disposisi ? b.disposisi.split('; ').map(n => h('div', {}, n)) : 'Belum ada'], ['Scan', KEADAAN_BERKAS[b.berkas]],
     ['Status', aktif ? 'Aktif' : `Batal: ${b.alasan}`], ['Dicatat', dibuat(b)],
     ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`]
   ].filter(([, v]) => v);
@@ -537,24 +484,10 @@ function rincianAgenda(b, segarkan) {
     const d = isianDisposisi(b.disposisi);
     bukaDialog('Disposisi surat ' + b.agenda, formulir([d.el], 'Simpan disposisi', async () => { await minta('agenda.disposisi', { ...kunci, disposisi: d.nilai() }); selesai('Disposisi disimpan'); }));
   };
-  const formScan = () => {
-    const f = formulir([isianBerkas(true)], 'Unggah scan', async () => { await minta('agenda.unggah', { ...kunci, isi: await bacaBerkas([...f.elements.berkas.files]) }); selesai('Scan diunggah'); });
-    bukaDialog('Scan surat ' + b.agenda, b.berkas && h('p', { class: 'redup' }, 'Scan yang lama akan diganti.'), f);
-  };
-  const lihat = async e => {
-    const t = e.currentTarget;
-    t.disabled = true;
-    try {
-      const { isi, jenis } = await minta('agenda.berkas', kunci);
-      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(isi), c => c.charCodeAt(0))], { type: jenis || 'application/pdf' }));
-      const nama = `Surat masuk ${b.agenda} - ${b.tahun}${/^image\//.test(jenis) ? '' : '.pdf'}`;
-      t.replaceWith(h('a', { class: 'tombol utama', href: url, target: '_blank', rel: 'noopener' }, ikon('file-pdf'), 'Buka PDF'),
-        h('a', { class: 'tombol', href: url, download: nama }, ikon('download-simple'), 'Unduh'));
-    } catch (err) { t.disabled = false; kabari(err.message); }
-  };
+  const formScan = () => formBerkas({ jenis: 'agenda', judul: 'Scan surat ' + b.agenda, kunci, ada: b.berkas, selesai });
 
   bukaDialog('Surat masuk ' + b.agenda, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    h('div', { class: 'deret' }, b.berkas && tombol('Ambil scan', lihat, { i: 'file-pdf' }),
+    h('div', { class: 'deret' }, b.berkas === 'ya' && tombolAmbil('agenda', kunci, `Surat masuk ${b.agenda} - ${b.tahun}`),
       pencatat() && aktif && menyusul && [
         tombol(b.disposisi ? 'Ubah disposisi' : 'Isi disposisi', formDisposisi, { gaya: b.disposisi ? '' : 'utama', i: 'user-switch' }),
         tombol(b.berkas ? 'Ganti scan' : 'Unggah scan', formScan, { i: 'upload-simple' })],
@@ -725,6 +658,14 @@ function halamanAtur(main) {
     'Satu baris per baris kop, paling banyak 6. Baris pertama nama pemerintah daerah, baris kedua nama dinas.'), 'Simpan',
     f => simpan('kop.simpan', { baris: f.kop.split('\n') }, 'Kop surat disimpan')));
 
+  const berkas = h('div', { class: 'lembar' }, kerangka(2)), sisa = h('p', { class: 'redup kecil' });
+  const formLepas = t => bukaDialog(`Lepas berkas tahun ${t.tahun}`,
+    h('ol', { class: 'langkah' }, h('li', {}, 'Buka folder di bawah dengan akun Google Dinas, lalu unduh ke komputer.', h('div', { class: 'deret' }, t.folder.map(([n, url]) => h('a', { class: 'tombol', href: url, target: '_blank', rel: 'noopener noreferrer' }, ikon('folder-open'), n)))),
+      h('li', {}, 'Periksa hasil unduhan dapat dibuka, lalu simpan di tempat aman.'), h('li', {}, `Lepas ${t.ada.toLocaleString('id-ID')} berkas dari SINUDIN. Berkas masuk Sampah Drive dan terhapus permanen setelah 30 hari. Nomor dan data suratnya tetap ada.`)),
+    formulir([h('label', { class: 'centang' }, h('input', { type: 'checkbox', required: true }), h('span', {}, 'Salinan berkas sudah saya unduh dan periksa')),
+      isian(`Ketik ${t.tahun} untuk melanjutkan`, input('ketik', { inputmode: 'numeric', autocomplete: 'off' }))], 'Lepas berkas',
+    f => simpan('berkas.lepas', { tahun: t.tahun, ketik: f.ketik, tersimpan: true }, 'Berkas dilepas')));
+
   const kini = Number(D.hariIni.slice(0, 4));
   const log = h('div', { class: 'lembar' }, kerangka(4));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan')),
@@ -739,6 +680,7 @@ function halamanAtur(main) {
         !!t.bukaSampai && h('div', { class: 'redup kecil' }, 'Sampai ' + new Date(t.bukaSampai).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))),
       h('td', {}, t.tahun < kini && t.tahun >= D.tahunMulai && (t.terkunci ? tombol('Buka sementara', () => formBuka(t.tahun), { i: 'lock-open' })
         : tombol('Kunci sekarang', () => langsung('tahun.kunci', { tahun: t.tahun }, `Buku ${t.tahun} dikunci`), { i: 'lock' }))))))),
+    bagian('Berkas per tahun', null, h('p', { class: 'redup kecil' }, 'Berkas tahun berjalan dan tahun lalu disimpan di SINUDIN. Berkas yang lebih lama diunduh, lalu dilepas agar penyimpanan tidak penuh.'), sisa, h('br'), berkas),
     bagian('Penerima disposisi surat masuk', tombol('Tambah penerima', () => formPenerima(), { i: 'plus' }),
       D.penerima.length ? tabel(['Jabatan atau nama', ''], D.penerima.map(n => h('tr', {}, h('td', {}, n),
         h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => formPenerima(n)), tombol('Hapus', () => langsung('penerima.hapus', { nama: n }, 'Penerima dihapus'), { gaya: 'bahaya' }))))))
@@ -751,6 +693,15 @@ function halamanAtur(main) {
         h('td', {}, tombol('Hapus', () => langsung('libur.simpan', { hapus: [l.tanggal] }, 'Hari libur dihapus'), { gaya: 'bahaya' })))))
         : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada hari libur.'))),
     bagian('Catatan perubahan', null, log));
+
+  minta('berkas.ringkas').then(r => {
+    const gb = n => (n / 1073741824).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' GB';
+    sisa.textContent = `Penyimpanan Google terpakai ${gb(r.terpakai)}${r.batas > 0 ? ` dari ${gb(r.batas)}` : ''}.`;
+    berkas.replaceChildren(r.tahun.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Tahun', 'Berkas', ''].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.tahun.map(t => h('tr', {},
+      h('td', { class: 'nomor' }, String(t.tahun)), h('td', {}, [t.ada && `${t.ada.toLocaleString('id-ID')} tersimpan`, t.dilepas && `${t.dilepas.toLocaleString('id-ID')} dilepas`].filter(Boolean).join(', ')),
+      h('td', {}, t.boleh && !!t.ada && tombol('Unduh dan lepas', () => formLepas(t), { i: 'box-arrow-down' }))))))
+      : h('p', { class: 'kosong' }, 'Belum ada berkas.'));
+  }, err => berkas.replaceChildren(h('p', { class: 'galat' }, err.message)));
 
   minta('log.daftar').then(r => log.replaceChildren(r.length
     ? h('table', {}, h('thead', {}, h('tr', {}, ['Waktu', 'Pelaku', 'Perubahan'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.map(l => h('tr', {},
