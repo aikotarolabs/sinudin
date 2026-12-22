@@ -32,7 +32,7 @@ const pilih = (name, daftar, nilai, lain) => {
 };
 
 const tgl = (t, bulan = 'short') => t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
-const PERAN = { admin: 'Admin', petugas: 'Petugas', tamu: 'Tamu pemeriksa' };
+const PERAN = { admin: 'Admin', petugas: 'Petugas', fo: 'Front office', tamu: 'Tamu pemeriksa' };
 const KELOMPOK = { Dinas: 'Dinas Pendidikan', PTK: 'Pendidik dan Tenaga Kependidikan' };
 
 const tenang = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -200,7 +200,8 @@ function formGantiSandi() {
 
 const HALAMAN = {
   buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas'], isi: halamanBuat },
-  surat: { judul: 'Daftar surat', i: 'files', peran: ['admin', 'petugas', 'tamu'], isi: halamanSurat },
+  surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'tamu'], isi: halamanSurat },
+  masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanAgenda },
   akun: { judul: 'Akun', i: 'users', peran: ['admin'], isi: halamanAkun },
   atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin'], isi: halamanAtur }
 };
@@ -313,8 +314,9 @@ function halamanBuat(main) {
 /* ---------- Daftar surat ---------- */
 
 const saring = { tahun: '', kode: '', cari: '', hal: 1 };
+const saringMasuk = { tahun: '', belum: '', cari: '', hal: 1 };
 
-function halamanSurat(main) {
+function halamanDaftar(main, { judul, tombolKepala, aksi, saring, penyaring, petunjuk, kepala, baris }) {
   saring.tahun ||= String(D.tahun[0].tahun);
   const hasil = h('div', { 'aria-live': 'polite' });
   let urutan = 0;
@@ -322,7 +324,7 @@ function halamanSurat(main) {
     const ke = ++urutan;
     hasil.replaceChildren(h('div', { class: 'lembar' }, kerangka(6)));
     try {
-      const r = await minta('surat.daftar', { ...saring });
+      const r = await minta(aksi, { ...saring });
       if (ke === urutan) gambar(r);
     } catch (err) { if (ke === urutan) hasil.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
@@ -330,28 +332,38 @@ function halamanSurat(main) {
   let tunda;
 
   const gambar = r => {
-    if (!r.jumlah) return hasil.replaceChildren(h('div', { class: 'lembar' }, h('div', { class: 'kosong' }, h('img', { src: 'gambar/kosong.webp', alt: '', width: 640, height: 372 }), saring.cari || saring.kode ? 'Tidak ada surat yang cocok. Coba kata lain atau tahun lain.' : 'Belum ada surat di tahun ini.')));
+    if (!r.jumlah) return hasil.replaceChildren(h('div', { class: 'lembar' }, h('div', { class: 'kosong' }, h('img', { src: 'gambar/kosong.webp', alt: '', width: 640, height: 372 }),
+      saring.cari || saring[penyaring.nama] ? 'Tidak ada surat yang cocok. Coba kata lain atau tahun lain.' : 'Belum ada surat di tahun ini.')));
     const akhir = Math.ceil(r.jumlah / r.perHalaman);
     const pindah = n => () => { saring.hal += n; muat(); scrollTo(0, 0); };
     hasil.replaceChildren(
-      h('div', { class: 'lembar' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['Nomor surat', 'Tanggal', 'Penerima / nama', 'Perihal'].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, r.baris.map(b => h('tr', { class: 'klik' + (b.status === 'Batal' ? ' batal' : ''), onclick: () => rincian(b, muat) },
-          h('td', {}, h('button', { type: 'button', class: 'taut' }, b.nomor), b.status === 'Batal' && [' ', h('span', { class: 'tanda stop' }, 'Batal')]),
-          h('td', { class: 'tgl' }, tgl(b.tanggal)), h('td', {}, b.pihak),
-          h('td', {}, ringkas(b), b.mulai && h('div', { class: 'redup kecil' }, `${tgl(b.mulai)} sampai ${tgl(b.selesai)}, ${b.lama} hari`))))))),
+      h('div', { class: 'lembar' }, h('table', {}, h('thead', {}, h('tr', {}, kepala.map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.baris.map(b => baris(b, muat))))),
       h('div', { class: 'halaman' }, h('span', { class: 'redup kecil' }, `${r.jumlah.toLocaleString('id-ID')} surat, halaman ${saring.hal} dari ${akhir}`),
         h('div', { class: 'deret' }, saring.hal > 1 && tombol('Sebelumnya', pindah(-1)), saring.hal < akhir && tombol('Berikutnya', pindah(1)))));
   };
 
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Daftar surat')),
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, judul), tombolKepala?.(muat)),
     h('div', { class: 'saring' },
       pilih('tahun', [...D.tahun.map(t => [t.tahun, `Tahun ${t.tahun}`]), ['semua', 'Semua tahun']], saring.tahun, { 'aria-label': 'Tahun', onchange: ubah('tahun') }),
-      pilih('kode', [['', 'Semua kode'], ...D.kode.map(k => [k.kode, `${k.kode} ${k.nama}`])], saring.kode, { 'aria-label': 'Kode surat', onchange: ubah('kode') }),
-      h('div', { class: 'cari' }, ikon('magnifying-glass'), h('input', { type: 'search', 'aria-label': 'Cari surat', placeholder: 'Cari nomor, nama, atau perihal', value: saring.cari,
+      pilih(penyaring.nama, penyaring.daftar, saring[penyaring.nama], { 'aria-label': penyaring.label, onchange: ubah(penyaring.nama) }),
+      h('div', { class: 'cari' }, ikon('magnifying-glass'), h('input', { type: 'search', 'aria-label': 'Cari surat', placeholder: petunjuk, value: saring.cari,
         oninput: e => { clearTimeout(tunda); tunda = setTimeout(() => ubah('cari')(e), 500); } }))),
     hasil);
   muat();
+}
+
+const barisSurat = (b, buka, nomor, ...sel) => h('tr', { class: 'klik' + (b.status === 'Batal' ? ' batal' : ''), onclick: buka },
+  h('td', {}, h('button', { type: 'button', class: 'taut' }, nomor), b.status === 'Batal' && [' ', h('span', { class: 'tanda stop' }, 'Batal')]), ...sel);
+
+function halamanSurat(main) {
+  halamanDaftar(main, {
+    judul: 'Surat keluar', aksi: 'surat.daftar', saring, petunjuk: 'Cari nomor, nama, atau perihal',
+    penyaring: { nama: 'kode', label: 'Kode surat', daftar: [['', 'Semua kode'], ...D.kode.map(k => [k.kode, `${k.kode} ${k.nama}`])] },
+    kepala: ['Nomor surat', 'Tanggal', 'Penerima / nama', 'Perihal'],
+    baris: (b, muat) => barisSurat(b, () => rincian(b, muat), b.nomor,
+      h('td', { class: 'tgl' }, tgl(b.tanggal)), h('td', {}, b.pihak),
+      h('td', {}, ringkas(b), b.mulai && h('div', { class: 'redup kecil' }, `${tgl(b.mulai)} sampai ${tgl(b.selesai)}, ${b.lama} hari`)))
+  });
 }
 
 function rincian(b, segarkan) {
@@ -382,6 +394,168 @@ function rincian(b, segarkan) {
           })), { gaya: batal ? 'bahaya' : '', i: batal ? 'prohibit' : 'arrow-counter-clockwise' })
       ]),
     admin() && !terbuka && h('p', { class: 'redup kecil' }, `Buku ${b.tahun} sudah dikunci.`));
+}
+
+/* ---------- Surat masuk ---------- */
+
+const pencatat = () => ['admin', 'fo'].includes(D.pengguna.peran);
+const MAKS_BERKAS = 1048576;
+
+function halamanAgenda(main) {
+  halamanDaftar(main, {
+    judul: 'Surat masuk', aksi: 'agenda.daftar', saring: saringMasuk, petunjuk: 'Cari nomor, asal, perihal, atau disposisi',
+    tombolKepala: muat => pencatat() && tombol('Catat surat masuk', () => formAgenda(muat), { gaya: 'utama', i: 'plus' }),
+    penyaring: { nama: 'belum', label: 'Kelengkapan', daftar: [['', 'Semua surat'], ['disposisi', 'Belum disposisi'], ['berkas', 'Belum ada scan']] },
+    kepala: ['No. urut', 'Diterima', 'Asal dan nomor surat', 'Perihal', 'Disposisi'],
+    baris: (b, muat) => barisSurat(b, () => rincianAgenda(b, muat), b.agenda,
+      h('td', { class: 'tgl' }, tgl(b.diterima)), h('td', {}, b.asal, h('div', { class: 'redup kecil' }, b.nomor || 'Tanpa nomor')), h('td', {}, b.perihal),
+      h('td', {}, b.disposisi || (b.status !== 'Batal' && h('span', { class: 'tanda kurang' }, 'Belum disposisi')),
+        b.status !== 'Batal' && !b.berkas && h('div', { class: 'redup kecil' }, 'Belum ada scan')))
+  });
+}
+
+function isianAgenda(s = {}) {
+  const teks = (label, name, maks, bantuan, wajib = true) => isian(label, input(name, { maxlength: maks, value: s[name] || '', autocomplete: 'off', required: wajib }), bantuan);
+  return [
+    h('div', { class: 'dua' }, isian('Tanggal diterima', input('diterima', { type: 'date', max: D.hariIni, value: s.diterima || D.hariIni })),
+      isian('Tanggal surat', input('tanggal', { type: 'date', max: D.hariIni, value: s.tanggal || '' }))),
+    teks('Nomor surat', 'nomor', 150, 'Kosongkan jika surat tidak bernomor', false), teks('Asal surat', 'asal', 300),
+    isian('Perihal', h('textarea', { name: 'perihal', required: true, maxlength: 1000 }, s.perihal || ''))
+  ];
+}
+
+// Pilihan jabatan dari Pengaturan, ditambah isian bebas untuk nama di luar daftar.
+function isianDisposisi(isi = '') {
+  const lama = isi.split('; ').filter(Boolean);
+  const daftar = [...D.penerima, ...lama.filter(n => !D.penerima.includes(n))];
+  const el = h('fieldset', {}, h('legend', {}, 'Disposisi kepada'),
+    h('div', { class: 'pilih banyak' }, daftar.map(n => h('label', {}, h('input', { type: 'checkbox', value: n, checked: lama.includes(n) }), h('span', {}, n)))),
+    h('input', { 'aria-label': 'Penerima lain', placeholder: 'Penerima lain, jika tidak ada di daftar', maxlength: 100, autocomplete: 'off' }));
+  return { el, nilai: () => [...[...el.querySelectorAll(':checked')].map(x => x.value), el.lastChild.value.trim()].filter(Boolean) };
+}
+
+const isianBerkas = wajib => isian('Scan surat', h('input', { type: 'file', name: 'berkas', accept: 'application/pdf,image/*', multiple: true, required: wajib }),
+  'PDF maksimal 1 MB, atau foto dari HP. Beberapa foto digabung menjadi satu PDF.');
+
+async function bacaBerkas(berkas) {
+  berkas = berkas.filter(f => f.size);
+  if (!berkas.length) return null;
+  const pdf = berkas.some(f => f.type === 'application/pdf');
+  if (pdf && berkas.length > 1) throw new Error('Pilih satu PDF saja, atau beberapa foto.');
+  const isi = pdf ? berkas[0] : await fotoKePdf(berkas);
+  if (isi.size > MAKS_BERKAS) throw new Error('PDF lebih dari 1 MB. Pindai ulang dengan kualitas lebih rendah, atau foto suratnya dengan HP.');
+  return new Promise((ya, gagal) => {
+    const r = new FileReader();
+    r.onload = () => ya(r.result.slice(r.result.indexOf(',') + 1));
+    r.onerror = () => gagal(new Error('Berkas tidak dapat dibaca.'));
+    r.readAsDataURL(isi);
+  });
+}
+
+// Foto dikecilkan bertahap sampai seluruh halaman muat dalam 1 MB, lalu disusun sebagai halaman A4.
+async function fotoKePdf(foto) {
+  let gambar;
+  try { gambar = await Promise.all(foto.map(f => createImageBitmap(f, { imageOrientation: 'from-image' }))); }
+  catch { throw new Error('Foto tidak dapat dibaca. Pakai format JPG atau PNG.'); }
+  for (const [sisi, mutu] of [[1754, 0.7], [1600, 0.55], [1300, 0.5], [1100, 0.45], [900, 0.4]]) {
+    const halaman = [];
+    for (const g of gambar) {
+      const skala = Math.min(1, sisi / Math.max(g.width, g.height));
+      const k = h('canvas', { width: Math.round(g.width * skala), height: Math.round(g.height * skala) });
+      const c = k.getContext('2d');
+      c.fillStyle = '#fff'; c.fillRect(0, 0, k.width, k.height); c.drawImage(g, 0, 0, k.width, k.height);
+      halaman.push({ l: k.width, t: k.height, jpg: new Uint8Array(await (await new Promise(r => k.toBlob(r, 'image/jpeg', mutu))).arrayBuffer()) });
+    }
+    const pdf = susunPdf(halaman);
+    if (pdf.size <= MAKS_BERKAS) return pdf;
+  }
+  throw new Error('Terlalu banyak halaman untuk 1 MB. Kurangi jumlah fotonya.');
+}
+
+function susunPdf(halaman) {
+  const enc = new TextEncoder(), bagian = [], letak = [];
+  let panjang = 0;
+  const tulis = x => { const b = typeof x === 'string' ? enc.encode(x) : x; bagian.push(b); panjang += b.length; };
+  const objek = (n, ...isi) => { letak[n] = panjang; tulis(`${n} 0 obj\n`); isi.forEach(tulis); tulis('\nendobj\n'); };
+  tulis('%PDF-1.4\n');
+  objek(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  objek(2, `<< /Type /Pages /Count ${halaman.length} /Kids [${halaman.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
+  halaman.forEach(({ l, t, jpg }, i) => {
+    const n = 3 + i * 3, [pl, pt] = l > t ? [842, 595] : [595, 842], s = Math.min(pl / l, pt / t);
+    const gambar = `q ${(l * s).toFixed(2)} 0 0 ${(t * s).toFixed(2)} ${((pl - l * s) / 2).toFixed(2)} ${((pt - t * s) / 2).toFixed(2)} cm /G Do Q`;
+    objek(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pl} ${pt}] /Contents ${n + 1} 0 R /Resources << /XObject << /G ${n + 2} 0 R >> >> >>`);
+    objek(n + 1, `<< /Length ${gambar.length} >>\nstream\n${gambar}\nendstream`);
+    objek(n + 2, `<< /Type /XObject /Subtype /Image /Width ${l} /Height ${t} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream');
+  });
+  const awal = panjang;
+  tulis(`xref\n0 ${letak.length}\n0000000000 65535 f \n` + letak.slice(1).map(x => String(x).padStart(10, '0') + ' 00000 n \n').join(''));
+  tulis(`trailer\n<< /Size ${letak.length} /Root 1 0 R >>\nstartxref\n${awal}\n%%EOF`);
+  return new Blob(bagian, { type: 'application/pdf' });
+}
+
+function formAgenda(segarkan) {
+  const kunci = crypto.randomUUID();
+  const disposisi = isianDisposisi();
+  const form = formulir([...isianAgenda(), isianBerkas(false), disposisi.el,
+    h('p', { class: 'redup kecil' }, 'Scan dan disposisi boleh menyusul.')], 'Simpan surat masuk', async f => {
+    const isi = await bacaBerkas([...form.elements.berkas.files]);
+    delete f.berkas;
+    const r = await minta('agenda.buat', { ...f, kunci, disposisi: disposisi.nilai() });
+    let gagal = '';
+    if (isi) await minta('agenda.unggah', { tahun: r.tahun, kunci, isi }).catch(err => { gagal = err.message; });
+    segarkan();
+    bukaDialog('Surat masuk tercatat', h('div', { class: 'hasil polos' }, h('p', {}, 'Tulis nomor urut ini di lembar surat'), rodaNomor(r.agenda)),
+      gagal && h('p', { class: 'galat', role: 'alert' }, `Surat sudah tercatat, tetapi scan belum terunggah. ${gagal} Unggah lagi dari daftar surat masuk.`),
+      h('div', { class: 'deret' }, tombol('Catat surat lain', () => formAgenda(segarkan), { gaya: 'utama', i: 'plus' }), tombol('Selesai', () => dialog.close())));
+  });
+  bukaDialog('Catat surat masuk', form);
+}
+
+function rincianAgenda(b, segarkan) {
+  const kunci = { tahun: b.tahun, kunci: b.kunci };
+  const terbuka = !D.tahun.find(t => t.tahun === b.tahun)?.terkunci;
+  const menyusul = terbuka || b.tahun === Number(D.hariIni.slice(0, 4)) - 1;
+  const aktif = b.status !== 'Batal';
+  const selesai = pesan => { dialog.close(); kabari(pesan); segarkan(); };
+  const data = [
+    ['Diterima', tgl(b.diterima, 'long')], ['Tanggal surat', tgl(b.tanggal, 'long')], ['Nomor surat', b.nomor || 'Tanpa nomor'], ['Asal surat', b.asal], ['Perihal', b.perihal],
+    ['Disposisi', b.disposisi ? b.disposisi.split('; ').map(n => h('div', {}, n)) : 'Belum ada'], ['Scan', b.berkas ? 'Sudah diunggah' : 'Belum ada'],
+    ['Status', aktif ? 'Aktif' : `Batal: ${b.alasan}`], ['Dicatat', `${tgl(b.dibuat_pada)} oleh ${b.dibuat_oleh}`],
+    ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`]
+  ].filter(([, v]) => v);
+
+  const formDisposisi = () => {
+    const d = isianDisposisi(b.disposisi);
+    bukaDialog('Disposisi surat ' + b.agenda, formulir([d.el], 'Simpan disposisi', async () => { await minta('agenda.disposisi', { ...kunci, disposisi: d.nilai() }); selesai('Disposisi disimpan'); }));
+  };
+  const formScan = () => {
+    const f = formulir([isianBerkas(true)], 'Unggah scan', async () => { await minta('agenda.unggah', { ...kunci, isi: await bacaBerkas([...f.elements.berkas.files]) }); selesai('Scan diunggah'); });
+    bukaDialog('Scan surat ' + b.agenda, b.berkas && h('p', { class: 'redup' }, 'Scan yang lama akan diganti.'), f);
+  };
+  const lihat = async e => {
+    const t = e.currentTarget;
+    t.disabled = true;
+    try {
+      const { isi } = await minta('agenda.berkas', kunci);
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(isi), c => c.charCodeAt(0))], { type: 'application/pdf' }));
+      const nama = `Surat masuk ${b.agenda} - ${b.tahun}.pdf`;
+      t.replaceWith(h('a', { class: 'tombol utama', href: url, target: '_blank', rel: 'noopener' }, ikon('file-pdf'), 'Buka PDF'),
+        h('a', { class: 'tombol', href: url, download: nama }, ikon('download-simple'), 'Unduh'));
+    } catch (err) { t.disabled = false; kabari(err.message); }
+  };
+
+  bukaDialog('Surat masuk ' + b.agenda, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    h('div', { class: 'deret' }, b.berkas && tombol('Ambil scan', lihat, { i: 'file-pdf' }),
+      pencatat() && aktif && menyusul && [
+        tombol(b.disposisi ? 'Ubah disposisi' : 'Isi disposisi', formDisposisi, { gaya: b.disposisi ? '' : 'utama', i: 'user-switch' }),
+        tombol(b.berkas ? 'Ganti scan' : 'Unggah scan', formScan, { i: 'upload-simple' })],
+      pencatat() && terbuka && tombol('Ubah isi', () => bukaDialog('Ubah surat masuk ' + b.agenda, formulir(isianAgenda(b), 'Simpan perubahan', async f => {
+        await minta('agenda.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
+      })), { i: 'pencil-simple' }),
+      admin() && terbuka && tombol(aktif ? 'Batalkan surat' : 'Pulihkan surat', () => bukaDialog((aktif ? 'Batalkan' : 'Pulihkan') + ' surat masuk ' + b.agenda,
+        formulir(isian('Alasan', input('alasan', { maxlength: 300 })), aktif ? 'Batalkan surat' : 'Pulihkan surat', async f => {
+          await minta('agenda.status', { ...f, ...kunci, status: aktif ? 'Batal' : 'Aktif' }); selesai(aktif ? 'Surat dibatalkan' : 'Surat dipulihkan');
+        })), { gaya: aktif ? 'bahaya' : '', i: aktif ? 'prohibit' : 'arrow-counter-clockwise' })));
 }
 
 /* ---------- Akun ---------- */
@@ -467,6 +641,9 @@ function halamanAtur(main) {
     isian('Tanggal', input('tanggal', { type: 'date' })), isian('Keterangan', input('keterangan', { maxlength: 100, autocomplete: 'off' }))
   ], 'Tambah', f => simpan('libur.tambah', f, 'Hari libur ditambahkan')));
 
+  const formPenerima = () => bukaDialog('Tambah penerima disposisi', formulir(
+    isian('Jabatan atau nama', input('nama', { maxlength: 100, autocomplete: 'off' })), 'Tambah', f => simpan('penerima.tambah', f, 'Penerima ditambahkan')));
+
   const kini = Number(D.hariIni.slice(0, 4));
   const log = h('div', { class: 'lembar' }, kerangka(4));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan')),
@@ -481,6 +658,10 @@ function halamanAtur(main) {
         !!t.bukaSampai && h('div', { class: 'redup kecil' }, 'Sampai ' + new Date(t.bukaSampai).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))),
       h('td', {}, t.tahun < kini && t.tahun >= D.tahunMulai && (t.terkunci ? tombol('Buka sementara', () => formBuka(t.tahun), { i: 'lock-open' })
         : tombol('Kunci sekarang', () => langsung('tahun.kunci', { tahun: t.tahun }, `Buku ${t.tahun} dikunci`), { i: 'lock' }))))))),
+    bagian('Penerima disposisi surat masuk', tombol('Tambah penerima', formPenerima, { i: 'plus' }),
+      D.penerima.length ? tabel(['Jabatan atau nama', ''], D.penerima.map(n => h('tr', {}, h('td', {}, n),
+        h('td', {}, tombol('Hapus', () => langsung('penerima.hapus', { nama: n }, 'Penerima dihapus'), { gaya: 'bahaya' })))))
+        : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada penerima.'))),
     bagian('Hari libur dan cuti bersama', tombol('Tambah hari libur', formLibur, { i: 'plus' }),
       h('p', { class: 'redup kecil' }, 'Tanggal di sini tidak dihitung sebagai hari cuti.'), h('br'),
       D.libur.length ? tabel(['Tanggal', 'Keterangan', ''], [...D.libur].sort((a, b) => b.tanggal.localeCompare(a.tanggal)).map(l => h('tr', {},

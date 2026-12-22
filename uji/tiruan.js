@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 
 module.exports = function buatServer() {
-  const keadaan = { sekarang: null, terkunci: false, prop: {}, buku: {}, salinan: [], pemicu: [], log: [] };
+  const keadaan = { sekarang: null, terkunci: false, prop: {}, buku: {}, salinan: [], berkas: {}, pemicu: [], log: [] };
   const kini = () => keadaan.sekarang ?? Date.now();
   class Tanggal extends Date {
     constructor(...a) { a.length ? super(...a) : super(kini()); }
@@ -43,6 +43,13 @@ module.exports = function buatServer() {
       getSheets: () => lembar
     };
   };
+  const folder = nama => ({
+    getId: () => nama, createFolder: n => folder(nama + '/' + n),
+    createFile: blob => {
+      const id = nama + '/' + blob.nama + '#' + crypto.randomUUID();
+      return keadaan.berkas[id] = { getId: () => id, getBlob: () => blob, setTrashed: () => { delete keadaan.berkas[id]; } };
+    }
+  });
   const web = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   const konteks = vm.createContext({
     Date: Tanggal,
@@ -66,14 +73,16 @@ module.exports = function buatServer() {
       computeHmacSha256Signature: (isi, k) => crypto.createHmac('sha256', k).update(isi).digest(),
       base64EncodeWebSafe: web,
       base64DecodeWebSafe: t => Buffer.from(t, 'base64url'),
-      newBlob: b => ({ getDataAsString: () => b.toString() })
+      newBlob: (b, tipe, nama) => ({ nama, getBytes: () => b, getDataAsString: () => b.toString() }),
+      base64Decode: t => [...Buffer.from(t, 'base64')].map(x => x > 127 ? x - 256 : x), // Apps Script memakai bita bertanda
+      base64Encode: b => Buffer.from(b).toString('base64')
     },
     ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => t }) },
     ScriptApp: {
       getProjectTriggers: () => keadaan.pemicu.map(n => ({ getHandlerFunction: () => n })),
       newTrigger: n => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => keadaan.pemicu.push(n) }) }) }) })
     },
-    DriveApp: { getFileById: id => ({
+    DriveApp: { getFolderById: folder, createFolder: folder, getFileById: id => keadaan.berkas[id] || ({
       makeCopy: n => { keadaan.salinan.push(n); return { getId: () => n }; },
       setTrashed: () => { keadaan.salinan = keadaan.salinan.filter(n => n !== id); }
     }) }

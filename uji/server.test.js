@@ -106,7 +106,7 @@ test('hak akses: tamu hanya melihat, petugas tidak mengubah, tanpa login ditolak
     if (!a.peran.includes('tamu')) tidak(aksi, {}, tamu, /tidak punya hak/);
     if (!a.peran.includes('petugas')) tidak(aksi, {}, petugas, /tidak punya hak/);
   }
-  assert.deepEqual(Object.entries(konteks.AKSI).filter(([, a]) => a.peran?.includes('tamu')).map(([n]) => n), ['awal', 'sandi.ganti', 'surat.daftar']);
+  assert.deepEqual(Object.entries(konteks.AKSI).filter(([, a]) => a.peran?.includes('tamu')).map(([n]) => n), ['awal', 'sandi.ganti', 'surat.daftar', 'agenda.daftar', 'agenda.berkas']);
   ya('surat.status', { tahun: 2027, kunci: f.kunci, status: 'Batal', alasan: 'Salah kode' }, admin);
 });
 
@@ -192,4 +192,69 @@ test('halaman daftar dan kode baru', () => {
   for (let i = 0; i < 60; i++) ya('surat.buat', umum({ kode: '430' }), admin);
   const h = ya('surat.daftar', { tahun: 2027, kode: '430', hal: 2 }, admin);
   assert.deepEqual([h.jumlah, h.baris.length, h.baris.at(-1).nomor], [60, 10, '430/01/DISDIK/2027']);
+});
+
+const masuk = lain => ({ kunci: crypto.randomUUID(), diterima: '2027-03-01', tanggal: '2027-02-26', nomor: '000/12/SETDA', asal: 'Sekretariat Daerah', perihal: 'Undangan rapat', ...lain });
+const pdf = t => Buffer.from('%PDF-1.4 ' + t).toString('base64');
+
+test('surat masuk: agenda urut, disposisi, dan scan oleh front office', () => {
+  const { ya, tidak, admin, orang, keadaan } = siap();
+  const fo = orang('depan', 'fo');
+  const a = masuk();
+  assert.equal(ya('agenda.buat', a, fo).agenda, '01');
+  assert.equal(ya('agenda.buat', a, fo).agenda, '01');
+  for (let i = 2; i <= 101; i++) assert.equal(ya('agenda.buat', masuk({ nomor: '' }), fo).agenda, '0' + i);
+  const k = { tahun: 2027, kunci: a.kunci };
+  assert.equal(ya('agenda.daftar', { tahun: 2027, belum: 'disposisi' }, fo).jumlah, 101);
+  ya('agenda.disposisi', { ...k, disposisi: ['Kabid SD', 'Kabid SMP', 'Kabid SD', ''] }, fo);
+  assert.equal(ya('agenda.daftar', { tahun: 2027, belum: 'disposisi' }, fo).jumlah, 100);
+  assert.equal(ya('agenda.daftar', { tahun: 2027, cari: 'setda smp' }, admin).baris[0].disposisi, 'Kabid SD; Kabid SMP');
+  tidak('agenda.berkas', k, fo, /belum diunggah/);
+  tidak('agenda.unggah', { ...k, isi: Buffer.from('<html>').toString('base64') }, fo, /PDF/);
+  tidak('agenda.unggah', { ...k, isi: Buffer.concat([Buffer.from('%PDF'), Buffer.alloc(1048576)]).toString('base64') }, fo, /1 MB/);
+  ya('agenda.unggah', { ...k, isi: pdf('satu') }, fo);
+  ya('agenda.unggah', { ...k, isi: pdf('dua') }, fo);
+  assert.equal(Object.keys(keadaan.berkas).length, 1);
+  assert.equal(ya('agenda.berkas', k, admin).isi, pdf('dua'));
+  assert.equal(ya('agenda.daftar', { tahun: 2027, belum: 'berkas' }, fo).jumlah, 100);
+  assert.equal(ya('agenda.daftar', { tahun: 2027, cari: 'setda' }, fo).baris[0].berkas, 'ya');
+});
+
+test('surat masuk: hak setiap peran', () => {
+  const { ya, tidak, admin, orang } = siap();
+  const fo = orang('depan', 'fo'), petugas = orang('budi', 'petugas'), tamu = orang('tamu', 'tamu', { berakhir: '2027-12-31' });
+  const a = masuk();
+  ya('agenda.buat', a, fo);
+  const k = { tahun: 2027, kunci: a.kunci };
+  for (const t of [petugas, tamu]) {
+    assert.equal(ya('agenda.daftar', { tahun: 2027 }, t).jumlah, 1);
+    for (const aksi of ['agenda.buat', 'agenda.ubah', 'agenda.disposisi', 'agenda.unggah', 'agenda.status']) tidak(aksi, { ...a, ...k }, t, /hak/);
+  }
+  for (const aksi of ['surat.daftar', 'surat.buat', 'agenda.status', 'penerima.tambah', 'akun.daftar']) tidak(aksi, {}, fo, /hak/);
+  tidak('agenda.berkas', k, '', /masuk lagi/);
+  ya('agenda.ubah', { ...a, ...k, asal: 'Setda' }, fo);
+  ya('agenda.status', { ...k, status: 'Batal', alasan: 'Salah alamat' }, admin);
+  assert.equal(ya('agenda.buat', masuk(), fo).agenda, '02');
+  ya('penerima.tambah', { nama: 'Kepala Dinas' }, admin);
+  tidak('penerima.tambah', { nama: 'kepala dinas' }, admin, /sudah ada/);
+  ya('penerima.hapus', { nama: 'Sekdis' }, admin);
+  assert.ok(ya('awal', {}, fo).penerima.includes('Kepala Dinas') && !ya('awal', {}, fo).penerima.includes('Sekdis'));
+});
+
+test('surat masuk: ganti tahun, disposisi menyusul, dan tanggal tidak wajar', () => {
+  let { ya, tidak, admin: a, keadaan } = siap('2027-12-31T10:00:00');
+  const m = masuk({ diterima: '2027-12-31', tanggal: '2027-12-30' });
+  ya('agenda.buat', m, a);
+  tidak('agenda.buat', masuk({ diterima: '2028-01-01' }), a, /belum terjadi/);
+  tidak('agenda.buat', masuk({ diterima: '2027-12-30', tanggal: '2027-12-31' }), a, /lebih akhir/);
+  keadaan.sekarang = jam('2028-01-03T08:00:00');
+  a = ya('masuk', { username: 'admin', sandi: acak('a') }).token;
+  const k = { tahun: 2027, kunci: m.kunci };
+  assert.equal(ya('agenda.buat', masuk({ diterima: '2028-01-03', tanggal: '2027-12-30' }), a).agenda, '01');
+  ya('agenda.disposisi', { ...k, disposisi: ['Sekdis'] }, a);
+  ya('agenda.unggah', { ...k, isi: pdf('susulan') }, a);
+  tidak('agenda.ubah', { ...m, ...k }, a, /dikunci/);
+  keadaan.sekarang = jam('2029-01-03T08:00:00');
+  a = ya('masuk', { username: 'admin', sandi: acak('a') }).token;
+  tidak('agenda.disposisi', { ...k, disposisi: ['Kabid SD'] }, a, /dikunci/);
 });

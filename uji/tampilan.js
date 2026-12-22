@@ -31,7 +31,7 @@ const folder = process.argv[2] || '.';
     await p.getByLabel('Jenis cuti').selectOption('Tahunan'); await p.getByLabel('Mulai').fill('2027-01-08'); await p.getByLabel('Selesai').fill('2027-01-11');
     await foto('4-cuti');
     await p.getByRole('button', { name: 'Buat nomor', exact: true }).click(); await p.locator('.hasil').waitFor();
-    await p.getByRole('link', { name: 'Daftar surat' }).click(); await p.locator('tbody tr').nth(2).waitFor(); await foto('5-daftar');
+    await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.locator('tbody tr').nth(2).waitFor(); await foto('5-daftar');
     assert.match(await p.locator('tbody tr').first().textContent(), /3 hari/);
     await p.getByLabel('Cari surat').fill('undangan'); await p.getByText('1 surat, halaman').waitFor();
     await p.locator('tbody tr').first().click(); await foto('6-rincian');
@@ -50,19 +50,43 @@ const folder = process.argv[2] || '.';
     await p.getByText('Libur uji').first().waitFor(); await p.getByText('Batalkan 420').waitFor();
     await p.screenshot({ path: `${folder}/8-atur.png`, fullPage: true });
 
+    await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
+    await p.getByLabel('Nama').fill('Staf FO'); await p.getByLabel('Username').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
+    const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
+
+    // Front office di HP: catat surat dengan dua foto, lalu disposisi menyusul.
+    const f = await (await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true, acceptDownloads: true })).newPage(); f.on('pageerror', e => galat.push(e.message));
+    await f.goto('http://localhost:8080'); await f.getByLabel('Username').fill('depan'); await f.getByLabel('Password').fill(sandiFo); await f.getByRole('button', { name: 'Masuk' }).click();
+    await f.getByLabel('Password lama').fill(sandiFo); await f.getByLabel('Password baru', { exact: false }).first().fill('depan-uji-22'); await f.getByLabel('Ulangi').fill('depan-uji-22'); await f.getByRole('button', { name: 'Simpan password' }).click();
+    await f.getByText('Belum ada surat').waitFor(); assert.equal(await f.getByRole('link').count(), 1);
+    const catat = async (nomor, asal, perihal) => { await f.getByLabel('Tanggal surat').fill('2027-01-04'); await f.getByLabel('Nomor surat').fill(nomor); await f.getByLabel('Asal surat').fill(asal); await f.getByLabel('Perihal').fill(perihal); };
+    await f.getByRole('button', { name: 'Catat surat masuk' }).click(); await catat('000/12/SETDA/2027', 'Sekretariat Daerah', 'Undangan rapat koordinasi awal tahun');
+    await foto('fo1-catat', f); await f.locator('dialog').evaluate(d => d.scrollTo(0, 9999)); await foto('fo2-disposisi', f);
+    await f.getByLabel('Scan surat').setInputFiles([`${folder}/8-atur.png`, `${folder}/3-hasil.png`]);
+    await f.getByRole('button', { name: 'Simpan surat masuk' }).click(); await f.locator('dialog output', { hasText: /^01$/ }).waitFor(); await foto('fo3-nomor', f);
+    assert.equal(await f.locator('dialog .galat').count(), 0);
+    await f.getByRole('button', { name: 'Catat surat lain' }).click(); await catat('', 'Orang tua siswa', 'Permohonan izin penelitian'); await f.getByRole('button', { name: 'Simpan surat masuk' }).click(); await f.locator('dialog output', { hasText: /^02$/ }).waitFor(); await f.getByRole('button', { name: 'Selesai' }).click();
+    await f.locator('tbody tr').nth(1).click(); await f.getByRole('button', { name: 'Isi disposisi' }).click(); await f.getByLabel('Kabid SD').check(); await f.getByLabel('Penerima lain').fill('Budi'); await f.getByRole('button', { name: 'Simpan disposisi' }).click();
+    await f.getByText('Kabid SD; Budi').waitFor(); await foto('fo4-daftar', f);
+    await f.getByLabel('Kelengkapan').selectOption('disposisi'); await f.getByText('1 surat, halaman').waitFor(); await f.getByLabel('Kelengkapan').selectOption(''); await f.getByText('2 surat, halaman').waitFor();
+    await f.locator('tbody tr').nth(1).click(); await f.getByRole('button', { name: 'Ambil scan' }).click(); await f.getByRole('link', { name: 'Buka PDF' }).waitFor(); await foto('fo5-rincian', f);
+    const [unduhan] = await Promise.all([f.waitForEvent('download'), f.getByRole('link', { name: 'Unduh' }).click()]); await unduhan.saveAs(`${folder}/scan.pdf`);
+
+    await p.getByRole('link', { name: 'Surat masuk' }).click(); await p.locator('tbody tr').nth(1).waitFor(); await foto('9-surat-masuk');
+
     const hp = await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
     const q = await hp.newPage(); q.on('pageerror', e => galat.push(e.message));
     await q.goto('http://localhost:8080'); await q.getByLabel('Username').fill('tamu'); await q.getByLabel('Password').fill(sandi); await q.waitForTimeout(1500); await foto('hp1-masuk', q);
     await q.getByRole('button', { name: 'Masuk' }).click();
     await q.getByLabel('Password lama').fill(sandi); await q.getByLabel('Password baru', { exact: false }).first().fill('tamu-uji-22'); await q.getByLabel('Ulangi').fill('tamu-uji-22'); await q.getByRole('button', { name: 'Simpan password' }).click();
     await q.locator('tbody tr').nth(2).waitFor(); await foto('hp2-tamu', q);
-    assert.equal(await q.getByRole('link').count(), 1);
+    assert.equal(await q.getByRole('link').count(), 2);
     await q.locator('tbody tr').nth(1).click(); assert.equal(await q.getByRole('button', { name: 'Ubah isi' }).count(), 0);
     await q.getByRole('button', { name: 'Tutup' }).click(); await q.getByRole('button', { name: 'Keluar' }).click();
     await q.getByLabel('Username').fill('admin'); await q.getByLabel('Password').fill('sandi-uji-1'); await q.getByRole('button', { name: 'Masuk' }).click();
     await q.getByRole('link', { name: 'Buat nomor' }).click(); await q.locator('.baru li').first().waitFor(); await foto('hp3-kode', q);
     await q.locator('.kode button', { hasText: '090' }).click(); await foto('hp4-perjadin', q);
-    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'akun', 'atur']) {
+    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'akun', 'atur']) {
       await q.setViewportSize({ width: lebar, height: 740 }); await q.evaluate(x => { location.hash = x; }, hal); await q.waitForTimeout(150);
       assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hal} melebar di ${lebar}`);
     }
