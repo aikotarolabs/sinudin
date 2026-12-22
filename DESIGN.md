@@ -19,3 +19,5 @@
 - `prefers-reduced-motion` mematikan semua perpindahan. Tidak ada gerak yang menunda pekerjaan.
 
 **Halaman masuk:** ilustrasi `docs/gambar/masuk.webp` (Menara Songket dan Gunung Kerinci). Langit pada gambar transparan; songket 50% memenuhi langit di belakang gunung dan menara, hanya memudar di sekitar logo; di HP disembunyikan.
+
+**Sampul buku rekap:** sewarna halaman masuk (songket vektor, gunung, menara, tepi sobek), memenuhi A4 tanpa tepi putih. Judul dan tahun di pita kuning selebar kertas; isi mulai 2,5 cm dari kiri karena tepi itu dijilid.

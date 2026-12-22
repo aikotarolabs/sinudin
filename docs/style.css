@@ -317,7 +317,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 /* Tepi jilid 2,5 cm: kiri untuk potret, atas untuk lanskap karena halamannya diputar saat dijilid. */
 @page { size: A4 portrait; margin: 1.5cm 1.5cm 1.5cm 2.5cm; @bottom-right { content: counter(page); font: 8pt Arial, sans-serif; } }
 @page lanskap { size: A4 landscape; margin: 2.5cm 1.5cm 1.5cm; @bottom-right { content: counter(page); font: 8pt Arial, sans-serif; } }
-@page sampul { size: A4 portrait; margin: 1.5cm 1.5cm 1.5cm 2.5cm; @bottom-right { content: ""; } }
+@page sampul { size: A4 portrait; margin: 0; @bottom-right { content: ""; } }
 @media print {
   body { background: #fff; }
   body > :not(#cetak) { display: none !important; }
@@ -325,10 +325,20 @@ dd { margin: 0; overflow-wrap: anywhere; }
   #cetak section { break-before: page; }
   #cetak section:first-child { break-before: auto; }
   #cetak .lanskap { page: lanskap; }
-  #cetak .sampul { page: sampul; display: flex; flex-direction: column; justify-content: space-between; align-items: center; height: 26.5cm; padding: 2cm 0; text-align: center; }
-  #cetak .sampul img { width: 4.5cm; height: 4.5cm; }
-  #cetak .sampul h1 { font-size: 26pt; letter-spacing: 0; }
-  #cetak .sampul p { font-size: 15pt; font-weight: 700; line-height: 1.4; }
+  /* Sampul memenuhi kertas; isinya mulai 2,5 cm dari kiri karena tepi itu dijilid. */
+  #cetak .sampul { page: sampul; position: relative; height: 296.8mm; overflow: hidden; background: #e3eaf5; color: var(--tinta); font-family: "Public Sans", Arial, sans-serif; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #cetak .sampul > * { position: absolute; }
+  #cetak .sampul > svg { inset: 0 auto auto 0; width: 210mm; height: 252mm; opacity: .5; }
+  #cetak .benang1 { fill: #fff; } #cetak .benang2 { fill: #f0c753; }
+  #cetak .sampul .alam { left: 0; bottom: 38mm; width: 210mm; height: 128mm; object-fit: cover; object-position: 100% 0; }
+  #cetak .sampul .instansi { top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 5mm; height: 45.5mm; padding: 0 15mm 0 25mm; background: #e3eaf5; font-size: 12pt; line-height: 1.35; }
+  #cetak .sampul .instansi img { height: 20mm; } #cetak .sampul .instansi b { font-size: 17pt; font-weight: 800; }
+  #cetak .sampul .judul { top: 45mm; left: 0; right: 0; padding: 11mm 15mm 11mm 25mm; background: var(--kuning); }
+  #cetak .sampul h1 { font-size: 64pt; font-weight: 800; line-height: 1; letter-spacing: -.035em; }
+  #cetak .sampul .judul p { margin-top: 5mm; font-size: 38pt; font-weight: 600; line-height: 1; } #cetak .sampul .judul p b { font-weight: 800; font-variant-numeric: tabular-nums; }
+  #cetak .sampul .alas { left: 0; right: 0; bottom: 0; height: 40mm; display: flex; align-items: center; padding: 0 15mm 0 25mm; background: var(--biru); color: #dde6f8; font-size: 12pt; }
+  #cetak .sampul .alas img { position: absolute; left: 0; bottom: calc(100% - 1mm); width: 100%; height: 9mm; clip-path: inset(0 0 .6mm); }
+  #cetak .sampul .alas b { color: var(--kuning); font-size: 30pt; font-weight: 800; letter-spacing: -.04em; line-height: 1.1; }
   #cetak h2 { margin: 14pt 0 10pt; text-align: center; font-size: 12pt; line-height: 1.35; letter-spacing: 0; }
   #cetak table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 8.5pt; }
   #cetak thead { display: table-header-group; }

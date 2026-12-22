@@ -53,10 +53,21 @@ function rekapKode(buku, b) {
           : 'DRAF. QR keaslian terbit setelah buku tahun ini dikunci.')));
 }
 
+// Songket sampul digambar sebagai vektor agar tetap tajam saat dicetak. Satu sel 2 mm.
+function songketCetak(lebar, tinggi) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), benang = { 1: '', 2: '' };
+  for (let y = 0; y < tinggi; y++) for (let x = 0; x < lebar; x++) { const v = motif(x, y); if (v) benang[v] += `M${x} ${tinggi - y - 1}h.88v.5h-.88z`; }
+  svg.setAttribute('viewBox', `0 0 ${lebar} ${tinggi}`);
+  for (const v of [1, 2]) { const g = document.createElementNS(ns, 'path'); g.setAttribute('class', 'benang' + v); g.setAttribute('d', benang[v]); svg.append(g); }
+  return svg;
+}
+
 function sampul(buku) {
   return [
-    h('section', { class: 'sampul' }, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('h1', {}, 'BUKU REKAP', h('br'), 'NOMOR SURAT'), h('br'), h('h1', {}, 'TAHUN ' + buku.tahun)),
-      h('p', {}, D.kop[1], h('br'), D.kop[0].replace(/^PEMERINTAH /i, ''))),
+    h('section', { class: 'sampul' }, songketCetak(105, 126), h('img', { class: 'alam', src: 'gambar/masuk.webp?3', alt: '' }),
+      h('div', { class: 'instansi' }, h('img', { src: 'gambar/solsel.png', alt: '' }), h('p', {}, D.kop[0], h('br'), h('b', {}, D.kop[1]))),
+      h('div', { class: 'judul' }, h('h1', {}, 'Buku Rekap', h('br'), 'Nomor Surat'), h('p', {}, 'Tahun ', h('b', {}, String(buku.tahun)))),
+      h('div', { class: 'alas' }, h('img', { src: 'gambar/sobek.svg', alt: '' }), h('div', {}, h('b', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas')))),
     h('section', {}, h('h2', {}, 'RINGKASAN', h('br'), `TAHUN ${buku.tahun}`),
       h('table', {}, h('colgroup', {}, h('col', { class: 'l-tgl' }), h('col'), h('col', { class: 'l-tgl' }), h('col', { class: 'l-pihak' }), h('col', { class: 'l-pihak' })),
         h('thead', {}, h('tr', {}, ['Kode', 'Nama', 'Jumlah', 'Nomor Pertama', 'Nomor Terakhir'].map(j => h('th', { scope: 'col' }, j)))),
