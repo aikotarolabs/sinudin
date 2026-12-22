@@ -249,7 +249,7 @@ addEventListener('hashchange', () => ganti(() => { tampil(); $('main')?.focus({ 
 
 const KEADAAN_BERKAS = { ya: 'Sudah diunggah', dilepas: 'Diarsipkan di luar SINUDIN', '': 'Belum ada' };
 // Berkas boleh menyusul untuk tahun berjalan dan tahun lalu.
-const bolehBerkas = b => b.status !== 'Batal' && (b.tahun >= Number(D.hariIni.slice(0, 4)) - 1 || !D.tahun.find(t => t.tahun === b.tahun)?.terkunci);
+const bolehBerkas = b => !b.sementara && b.status !== 'Batal' && (b.tahun >= Number(D.hariIni.slice(0, 4)) - 1 || !D.tahun.find(t => t.tahun === b.tahun)?.terkunci);
 
 /* ---------- Isian surat ---------- */
 
@@ -393,6 +393,8 @@ const dibuat = b => [tgl(b.dibuat_pada), b.dibuat_oleh && `oleh ${b.dibuat_oleh}
 const terkunci = t => h('p', { class: 'redup' }, `Buku ${t} sudah dikunci. Setelah dikoreksi, QR pada cetakan lama rekap kode ini tidak cocok lagi dan rekapnya perlu dicetak ulang.`);
 const terkunciMasuk = t => h('p', { class: 'redup' }, `Buku ${t} sudah dikunci. Koreksi ini dicatat beserta alasannya.`);
 
+const dataSementara = () => h('p', { class: 'redup kecil' }, 'Data sementara dari Google Form lama, diperbarui setiap dini hari. Koreksi dilakukan di Sheet lama sampai datanya difinalkan.');
+
 function rincian(b, segarkan) {
   const kode = D.kode.find(k => k.kode === b.kode) || { kode: b.kode, nama: '', jenis: b.jenis };
   const label = { sk: ['', 'Tentang'], cuti: ['Nama pegawai', ''], perjadin: ['Yang ditugaskan', 'Dalam rangka'] }[b.jenis] || [b.penugas ? 'Yang ditugaskan' : 'Penerima', 'Perihal'];
@@ -408,14 +410,14 @@ function rincian(b, segarkan) {
   const selesai = pesan => { dialog.close(); kabari(pesan); segarkan(); };
   const batal = b.status !== 'Batal';
   const milik = D.pengguna.peran !== 'tamu' && b.dibuat_oleh === D.pengguna.username;
-  const riwayat = b.tahun < D.tahunMulai && !(D.masaUji && b.tahun === Number(D.hariIni.slice(0, 4)));
+  const riwayat = b.kunci.startsWith('riwayat-');
 
   bukaDialog(b.nomor, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'deret' }, tombol('Salin nomor', () => salin(b.nomor), { i: 'copy' }),
       b.berkas === 'ya' && tombolAmbil('surat', kunci, b.nomor.replaceAll('/', '-')),
       D.pengguna.peran !== 'tamu' && bolehBerkas(b) && tombol(b.berkas ? 'Ganti berkas' : 'Unggah berkas', () => formBerkas({ jenis: 'surat', judul: 'Berkas ' + b.nomor, kunci,
         maks: b.jenis === 'sk' ? MAKS_BERKAS_SK : MAKS_BERKAS, ada: b.berkas, selesai }), { i: 'upload-simple' }),
-      (superAdmin() || (terbuka && (admin() || milik))) && [
+      !b.sementara && (superAdmin() || (terbuka && (admin() || milik))) && [
         tombol('Ubah isi', () => bukaDialog('Ubah ' + b.nomor, !terbuka && terkunci(b.tahun), formulir([riwayat ? isianRiwayat(b) : isianSurat(kode, b), !terbuka && isianAlasan()], 'Simpan perubahan', async f => {
           await minta('surat.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
         })), { i: 'pencil-simple' }),
@@ -425,7 +427,8 @@ function rincian(b, segarkan) {
             await minta('surat.status', { ...f, ...kunci, status: batal ? 'Batal' : 'Aktif' }); selesai(batal ? 'Surat dibatalkan' : 'Surat dipulihkan');
           })), { gaya: batal ? 'bahaya' : '', i: batal ? 'prohibit' : 'arrow-counter-clockwise' })
       ]),
-    !superAdmin() && admin() && !terbuka && h('p', { class: 'redup kecil' }, `Buku ${b.tahun} sudah dikunci. Koreksi hanya oleh super admin.`));
+    b.sementara && dataSementara(),
+    !b.sementara && !superAdmin() && admin() && !terbuka && h('p', { class: 'redup kecil' }, `Buku ${b.tahun} sudah dikunci. Koreksi hanya oleh super admin.`));
 }
 
 /* ---------- Surat masuk ---------- */
@@ -503,16 +506,17 @@ function rincianAgenda(b, segarkan) {
 
   bukaDialog('Surat masuk ' + b.agenda, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'deret' }, b.berkas === 'ya' && tombolAmbil('agenda', kunci, `Surat masuk ${b.agenda} - ${b.tahun}`),
-      pencatat() && aktif && (menyusul || superAdmin()) && [
+      !b.sementara && pencatat() && aktif && (menyusul || superAdmin()) && [
         tombol(b.disposisi ? 'Ubah disposisi' : 'Isi disposisi', formDisposisi, { gaya: b.disposisi ? '' : 'utama', i: 'user-switch' }),
         menyusul && tombol(b.berkas ? 'Ganti scan' : 'Unggah scan', formScan, { i: 'upload-simple' })],
-      pencatat() && (terbuka || superAdmin()) && tombol('Ubah isi', () => bukaDialog('Ubah surat masuk ' + b.agenda, !terbuka && terkunciMasuk(b.tahun), formulir([isianAgenda(b), !terbuka && isianAlasan()], 'Simpan perubahan', async f => {
+      !b.sementara && pencatat() && (terbuka || superAdmin()) && tombol('Ubah isi', () => bukaDialog('Ubah surat masuk ' + b.agenda, !terbuka && terkunciMasuk(b.tahun), formulir([isianAgenda(b), !terbuka && isianAlasan()], 'Simpan perubahan', async f => {
         await minta('agenda.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
       })), { i: 'pencil-simple' }),
-      pencatat() && (terbuka || superAdmin()) && (aktif || admin()) && tombol(aktif ? 'Batalkan surat' : 'Pulihkan surat', () => bukaDialog((aktif ? 'Batalkan' : 'Pulihkan') + ' surat masuk ' + b.agenda, !terbuka && terkunciMasuk(b.tahun),
+      !b.sementara && pencatat() && (terbuka || superAdmin()) && (aktif || admin()) && tombol(aktif ? 'Batalkan surat' : 'Pulihkan surat', () => bukaDialog((aktif ? 'Batalkan' : 'Pulihkan') + ' surat masuk ' + b.agenda, !terbuka && terkunciMasuk(b.tahun),
         formulir(isianAlasan(), aktif ? 'Batalkan surat' : 'Pulihkan surat', async f => {
           await minta('agenda.status', { ...f, ...kunci, status: aktif ? 'Batal' : 'Aktif' }); selesai(aktif ? 'Surat dibatalkan' : 'Surat dipulihkan');
-        })), { gaya: aktif ? 'bahaya' : '', i: aktif ? 'prohibit' : 'arrow-counter-clockwise' })));
+        })), { gaya: aktif ? 'bahaya' : '', i: aktif ? 'prohibit' : 'arrow-counter-clockwise' })),
+    b.sementara && dataSementara());
 }
 
 /* ---------- Akun, tab pertama di Pengaturan ---------- */

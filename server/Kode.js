@@ -406,6 +406,36 @@ function bersih(o) { delete o._baris; return o; }
 function masaUji(t) { return t < TAHUN_MULAI && t === tahunKini(); }
 function namaTab(t) { return (masaUji(t) ? 'Uji ' : 'Surat ') + t; }
 
+// Tab yang dibaca untuk satu tahun. Selama masa uji: salinan sementara dari Sheet lama, lalu surat percobaan.
+function tabSemua(t, masuk) {
+  var resmi = masuk ? 'Masuk ' + t : 'Surat ' + t;
+  var aktif = masuk ? tabAgenda(t) : namaTab(t);
+  var kolom = masuk ? KOLOM.agenda : KOLOM.surat;
+  return (aktif === resmi ? [resmi] : [resmi, aktif]).map(function (n) { return tab(n, kolom); }).filter(Boolean);
+}
+function bacaSemua(t, masuk) {
+  return tabSemua(t, masuk).reduce(function (hasil, s) { return hasil.concat(baca(s, masuk ? KOLOM.agenda : KOLOM.surat)); }, []);
+}
+function cariBaris(p, masuk) {
+  var t = Number(p.tahun);
+  var daftar = tabSemua(t, masuk);
+  for (var i = 0; i < daftar.length; i++) {
+    var r = baca(daftar[i], masuk ? KOLOM.agenda : KOLOM.surat).filter(function (x) { return x.kunci === p.kunci; })[0];
+    if (r) return { s: daftar[i], r: r, t: t };
+  }
+  throw galat('Surat tidak ditemukan.');
+}
+
+// Data sementara masih ditimpa dari Sheet lama setiap dini hari, jadi belum boleh dikoreksi di sini.
+function sementara(t, masuk) {
+  var sumber = masuk ? (typeof SUMBER_MASUK === 'undefined' ? {} : SUMBER_MASUK) : (typeof SUMBER === 'undefined' ? {} : SUMBER);
+  return t < TAHUN_MULAI && !!sumber[t] && !prop().getProperty('IMPOR_' + (masuk ? 'MASUK_' : 'SURAT_') + t);
+}
+function dariRiwayat(r) { return r.kunci.indexOf('riwayat-') === 0; }
+function wajibFinal(c, masuk) {
+  if (dariRiwayat(c.r) && sementara(c.t, masuk)) throw galat('Data ini masih sementara dari Google Form lama. Koreksi di Sheet lama; perubahannya masuk dini hari berikutnya.', 'KUNCI');
+}
+
 function daftarTahun() {
   var kini = tahunKini();
   var ada = buku().getSheets().map(function (s) { return /^Surat (\d{4})$/.exec(s.getName()); })
@@ -530,12 +560,14 @@ function suratDaftar(p) {
   var hasil = [];
   tahun.forEach(function (t) {
     if (!t) throw galat('Pilih tahun.');
-    baca(tab(namaTab(t), KOLOM.surat), KOLOM.surat).reverse().forEach(function (r) {
+    var belumFinal = sementara(t);
+    bacaSemua(t).reverse().forEach(function (r) {
       if (p.kode && r.kode !== p.kode) return;
       if (p.belum && (r.status === 'Batal' || r.berkas)) return;
       var isi = [r.nomor, r.pihak, r.perihal, r.tujuan].join(' ').toLowerCase();
       if (!kata.every(function (w) { return isi.indexOf(w) >= 0; })) return;
       r.tahun = t;
+      r.sementara = belumFinal && dariRiwayat(r);
       hasil.push(r);
     });
   });
@@ -603,11 +635,7 @@ function isianRiwayat(p, r) {
 }
 
 function cariSurat(p) {
-  var t = Number(p.tahun);
-  var s = tab(namaTab(t), KOLOM.surat);
-  var r = baca(s, KOLOM.surat).filter(function (x) { return x.kunci === p.kunci; })[0];
-  if (!r) throw galat('Surat tidak ditemukan.');
-  return { s: s, r: r, t: t };
+  return cariBaris(p, false);
 }
 
 function suratUbah(p, u) {
@@ -641,6 +669,7 @@ function suratStatus(p, u) {
 }
 
 function simpanSurat(c, u) {
+  wajibFinal(c, false);
   c.r.diubah_oleh = u.username;
   c.r.diubah_pada = sekarang();
   tulis(c.s, KOLOM.surat, c.r, c.r._baris);
@@ -702,11 +731,13 @@ function agendaDaftar(p) {
   var hasil = [];
   tahun.forEach(function (t) {
     if (!t) throw galat('Pilih tahun.');
-    baca(tab(tabAgenda(t), KOLOM.agenda), KOLOM.agenda).reverse().forEach(function (r) {
+    var belumFinal = sementara(t, true);
+    bacaSemua(t, true).reverse().forEach(function (r) {
       if (p.belum && (r.status === 'Batal' || r[p.belum === 'berkas' ? 'berkas' : 'disposisi'])) return;
       var isi = [r.agenda, r.nomor, r.asal, r.perihal, r.disposisi].join(' ').toLowerCase();
       if (!kata.every(function (w) { return isi.indexOf(w) >= 0; })) return;
       r.tahun = t;
+      r.sementara = belumFinal && dariRiwayat(r);
       hasil.push(r);
     });
   });
@@ -714,11 +745,7 @@ function agendaDaftar(p) {
 }
 
 function cariAgenda(p) {
-  var t = Number(p.tahun);
-  var s = tab(tabAgenda(t), KOLOM.agenda);
-  var r = baca(s, KOLOM.agenda).filter(function (x) { return x.kunci === p.kunci; })[0];
-  if (!r) throw galat('Surat tidak ditemukan.');
-  return { s: s, r: r, t: t };
+  return cariBaris(p, true);
 }
 
 // Disposisi dan scan surat akhir Desember boleh menyusul di tahun berikutnya.
@@ -727,6 +754,7 @@ function wajibBolehMenyusul(t) {
 }
 
 function simpanAgenda(c, u) {
+  wajibFinal(c, true);
   c.r.diubah_oleh = u.username;
   c.r.diubah_pada = sekarang();
   tulis(c.s, KOLOM.agenda, c.r, c.r._baris);
@@ -848,6 +876,7 @@ function agendaUnggah(p, u) {
   var bita = bacaPdf(p.isi, true, MAKS_BERKAS);
   return denganKunci(function () {
     var c = cariAgenda(p);
+    wajibFinal(c, true);
     wajibBolehMenyusul(c.t);
     var lama = c.r.berkas;
     c.r.berkas = folderMasuk(c.t).createFile(Utilities.newBlob(bita, 'application/pdf', 'Surat masuk ' + c.r.agenda + ' - ' + c.t + '.pdf')).getId();
@@ -863,6 +892,7 @@ function suratBerkas(p) { return kirimBerkas(cariSurat(p).r, p); }
 
 function suratUntukBerkas(p) {
   var c = cariSurat(p);
+  wajibFinal(c, false);
   wajibBolehMenyusul(c.t);
   if (c.r.status === 'Batal') throw galat('Surat ini sudah dibatalkan.');
   return c;
@@ -927,7 +957,7 @@ function suratUnggahBesar(p, u) {
 function bolehDilepas(t) { return t <= tahunKini() - 2; }
 
 function tabBerkas(t) {
-  return [[tab(namaTab(t), KOLOM.surat), KOLOM.surat], [tab(tabAgenda(t), KOLOM.agenda), KOLOM.agenda]].filter(function (x) { return x[0]; });
+  return tabSemua(t).map(function (s) { return [s, KOLOM.surat]; }).concat(tabSemua(t, true).map(function (s) { return [s, KOLOM.agenda]; }));
 }
 
 function berkasRingkas() {
@@ -990,7 +1020,7 @@ function petaLibur() {
 
 // Buku sebelum 2027 ditampilkan apa adanya, tanpa hitungan lama hari.
 function lamaHari(r, jenis, libur, t) {
-  if (!r.mulai || !r.selesai || (t < TAHUN_MULAI && !masaUji(t))) return '';
+  if (!r.mulai || !r.selesai || dariRiwayat(r)) return '';
   var satuHari = 86400000;
   var a = Date.parse(r.mulai + 'T00:00:00Z');
   var z = Date.parse(r.selesai + 'T00:00:00Z');
@@ -1189,10 +1219,11 @@ function dikunciPada(t) {
 
 function rekap(t, hanyaKode, ringkas) {
   if (daftarTahun().indexOf(t) < 0) throw galat('Buku tahun ini tidak ada.');
-  var terkunci = !tahunTerbuka(t);
+  var terkunci = !tahunTerbuka(t) && !sementara(t);
   var libur = petaLibur();
   var perKode = {};
-  baca(tab(namaTab(t), KOLOM.surat), KOLOM.surat).forEach(function (r) {
+  // Surat percobaan tidak masuk buku.
+  baca(tab('Surat ' + t, KOLOM.surat), KOLOM.surat).forEach(function (r) {
     if (hanyaKode && r.kode !== hanyaKode) return;
     (perKode[r.kode] = perKode[r.kode] || []).push(r);
   });
@@ -1279,9 +1310,18 @@ function asalKeSurat(o, kode, t, ke) {
 function tulisBanyak(s, kolom, daftar) {
   if (!daftar.length) return;
   if (daftar.length + 1 > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), daftar.length + 1 - s.getMaxRows());
+  var lebih = s.getLastRow() - 1 - daftar.length;
   s.getRange(2, 1, daftar.length, kolom.length).setNumberFormat('@').setValues(daftar.map(function (o) {
     return kolom.map(function (k) { return o[k] === undefined || o[k] === null ? '' : String(o[k]); });
   }));
+  if (lebih > 0) s.getRange(daftar.length + 2, 1, lebih, kolom.length).clearContent();
+}
+
+// Impor hanya boleh menimpa hasil impor sebelumnya, bukan surat yang dibuat di SINUDIN.
+function tabImpor(nama, kolom) {
+  var s = tab(nama, kolom, true);
+  if (!baca(s, kolom, 1).every(dariRiwayat)) throw new Error('Tab "' + nama + '" berisi surat buatan SINUDIN. Impor dibatalkan.');
+  return s;
 }
 
 function imporSurat(t, sumber) {
@@ -1291,13 +1331,15 @@ function imporSurat(t, sumber) {
     jumlah.push(kode + '=' + baris.length);
     return hasil.concat(baris);
   }, []);
+  // Diurutkan menurut waktu agar surat terbaru tampil paling atas di daftar.
+  var waktu = function (r) { return r.dibuat_pada || r.tanggal; };
+  semua.sort(function (a, b) { return waktu(a) < waktu(b) ? -1 : waktu(a) > waktu(b) ? 1 : a.urut - b.urut; });
   return denganKunci(function () {
-    var s = tab('Surat ' + t, KOLOM.surat, true);
-    if (s.getLastRow() > 1) return 'Surat ' + t + ' sudah pernah diimpor.';
+    var s = tabImpor('Surat ' + t, KOLOM.surat);
+    var salinan = petaSalinan(t);
+    semua.forEach(function (r) { r.berkas = salinan[r.kode + '/' + r.urut] || ''; });
     tulisBanyak(s, KOLOM.surat, semua);
-    var pesan = 'Surat ' + t + ': ' + semua.length + ' surat. ' + jumlah.join(', ');
-    catat('sistem', 'Impor riwayat', pesan);
-    return pesan;
+    return 'Surat ' + t + ': ' + semua.length + ' surat. ' + jumlah.join(', ');
   });
 }
 
@@ -1322,27 +1364,32 @@ function imporMasuk(t, sumber) {
     if (!x || calon.filter(function (y) { return y === x; }).length > 1) { sisa.push(jadi(a, 'ARSIP-0' + (sisa.length + 1))); return; }
     x.nomor = a.nomor; x.disposisi = a.disposisi; x.berkas = idBerkas(a.berkas);
   });
-  var ada = tab('Masuk ' + t, KOLOM.agenda);
-  if (!ada || ada.getLastRow() < 2) sisa.concat(catatan).forEach(function (x) { salinArsip(x, t); });
+  var salinan = {};
+  baca(tab('Berkas Lama ' + t, KOLOM.berkasLama), KOLOM.berkasLama).forEach(function (r) { salinan[r.asal] = r.salinan; });
+  sisa.concat(catatan).forEach(function (x) { salinArsip(x, t, salinan); });
   return denganKunci(function () {
-    var s = tab('Masuk ' + t, KOLOM.agenda, true);
-    if (s.getLastRow() > 1) return 'Surat masuk ' + t + ' sudah pernah diimpor.';
-    tulisBanyak(s, KOLOM.agenda, sisa.concat(catatan));
-    var pesan = 'Surat masuk ' + t + ': ' + catatan.length + ' catatan, ' + (arsip.length - sisa.length) + ' arsip terpasang, ' + sisa.length + ' arsip berdiri sendiri';
-    catat('sistem', 'Impor riwayat', pesan);
-    return pesan;
+    tulisBanyak(tabImpor('Masuk ' + t, KOLOM.agenda), KOLOM.agenda, sisa.concat(catatan));
+    return 'Surat masuk ' + t + ': ' + catatan.length + ' catatan, ' + (arsip.length - sisa.length) + ' arsip terpasang, ' + sisa.length + ' arsip berdiri sendiri';
   });
 }
 
-// Mengimpor tahun yang sudah selesai dan belum pernah diimpor. Aman dijalankan berulang. Alamat Sheet lama ada di berkas Sumber.gs.
+// Mengimpor tahun yang belum final. Tahun berjalan hanya salinan sementara yang ditimpa setiap dini hari;
+// setelah tahunnya selesai, impor terakhir menjadi final. Aman dijalankan berulang. Alamat Sheet lama ada di berkas Sumber.gs.
 function imporRiwayat() {
   if (typeof SUMBER === 'undefined') return;
   var kerja = function (jenis, daftar, jalan) {
-    Object.keys(daftar).map(Number).filter(function (t) { return t < tahunKini() && t < TAHUN_MULAI; }).forEach(function (t) {
+    Object.keys(daftar).map(Number).filter(function (t) { return t <= tahunKini() && t < TAHUN_MULAI; }).forEach(function (t) {
       var kunci = 'IMPOR_' + jenis + '_' + t;
       if (prop().getProperty(kunci)) return;
-      console.log(jalan(t, daftar[t]));
+      if (t === tahunKini()) {
+        // Salinan sebelumnya tetap dipakai bila Sheet lama sedang bermasalah.
+        try { console.log('Sementara. ' + jalan(t, daftar[t])); } catch (err) { console.error('Impor sementara gagal: ' + err); }
+        return;
+      }
+      var pesan = jalan(t, daftar[t]);
       prop().setProperty(kunci, sekarang());
+      console.log(pesan);
+      denganKunci(function () { catat('sistem', 'Impor riwayat', pesan); });
     });
   };
   kerja('SURAT', SUMBER, imporSurat);
@@ -1350,10 +1397,16 @@ function imporRiwayat() {
 }
 
 // Scan lama disalin ke folder berkas SINUDIN agar ikut terunduh saat dilepas. Berkas di sistem lama tidak disentuh.
-function salinArsip(x, t) {
+// Yang sudah pernah disalin dicatat di tab Berkas Lama, agar impor berulang tidak menyalin lagi.
+function salinArsip(x, t, salinan) {
   if (!x.berkas) return;
+  if (salinan[x.berkas]) { x.berkas = salinan[x.berkas]; return; }
   try {
+    var asal = x.berkas;
     x.berkas = DriveApp.getFileById(x.berkas).makeCopy('Surat masuk ' + x.agenda + ' - ' + t, folderMasuk(t)).getId();
+    salinan[asal] = x.berkas;
+    var baris = { kode: 'MASUK', urut: x.agenda, tanggal: x.tanggal, asal: asal, salinan: x.berkas };
+    denganKunci(function () { tambah(tab('Berkas Lama ' + t, KOLOM.berkasLama, true), KOLOM.berkasLama, baris); });
   } catch (err) {
     console.error('Scan surat masuk ' + x.agenda + ' tahun ' + t + ' tidak dapat disalin: ' + err);
     x.berkas = '';
@@ -1407,13 +1460,18 @@ function salinBerkasLama(t, sumber, batas) {
   return hasil;
 }
 
+function petaSalinan(t) {
+  var peta = {};
+  baca(tab('Berkas Lama ' + t, KOLOM.berkasLama), KOLOM.berkasLama).forEach(function (r) { peta[r.kode + '/' + r.urut] = r.salinan; });
+  return peta;
+}
+
 // Hanya mengisi surat yang belum punya berkas, jadi unggahan baru di SINUDIN tidak tertimpa.
 function tautkanBerkasLama(t) {
   return denganKunci(function () {
     var surat = tab('Surat ' + t, KOLOM.surat);
     if (!surat || surat.getLastRow() < 2) return 0;
-    var salinan = {};
-    baca(tab('Berkas Lama ' + t, KOLOM.berkasLama), KOLOM.berkasLama).forEach(function (r) { salinan[r.kode + '/' + r.urut] = r.salinan; });
+    var salinan = petaSalinan(t);
     var jumlah = 0;
     var nilai = baca(surat, KOLOM.surat).map(function (r) {
       var id = salinan[r.kode + '/' + r.urut];
@@ -1435,7 +1493,7 @@ function hapusUji() {
     var t = tahunKini();
     if (!masaUji(t)) throw new Error('Masa uji sudah selesai.');
     cadangkan('SINUDIN - Cadangan sebelum hapus data uji ' + hariIni());
-    var jumlah = tabBerkas(t).map(function (x) {
+    var jumlah = tabBerkas(t).filter(function (x) { return x[0].getName().indexOf('Uji ') === 0; }).map(function (x) {
       var baris = baca(x[0], x[1]);
       baris.forEach(function (r) { buangBerkas(r.berkas); });
       buku().deleteSheet(x[0]);
@@ -1471,8 +1529,8 @@ function tugasHarian() {
       p.setProperty('DAFTAR_CADANGAN', JSON.stringify(daftar));
     }
   });
-  imporRiwayat(); // setelah buku dibuka, agar kegagalan impor tidak menghambat tahun baru
-  berkasLama();
+  // Setelah buku dibuka, agar kegagalan impor tidak menghambat tahun baru. Scan disalin dulu agar impor memakai unggahan terbaru.
+  try { berkasLama(); } finally { imporRiwayat(); }
 }
 
 function cadangkan(nama) {
