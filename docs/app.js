@@ -240,7 +240,6 @@ function tampil() {
         tombolIkon('key', 'Ganti password', () => bukaDialog('Ganti password', formGantiSandi())),
         tombolIkon('sign-out', 'Keluar', () => keluar()))),
     h('div', {},
-      D.masaUji && h('p', { class: 'uji' }, ikon('flask'), `Masa uji. Nomor berawalan UJI bukan nomor resmi. Penomoran resmi mulai 1 Januari ${D.tahunMulai}.`),
       main, h('footer', { class: 'hak' }, HAK_CIPTA))));
   if (!rangkaPernah) { rangkaPernah = true; tenun(songket, { sel: 5 }); } else tenun(songket, { sel: 5, diam: true });
   document.title = HALAMAN[kini].judul + ' - SINUDIN';

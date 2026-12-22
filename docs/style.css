@@ -115,7 +115,6 @@ progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .saya .tombol { background: transparent; border-color: transparent; }
 .saya .tombol:hover { background: #ffffff99; }
 main { padding: 32px 36px 64px; min-width: 0; outline: 0; }
-.uji { display: flex; gap: 10px; padding: 10px 36px; background: var(--kuning-muda); font-weight: 600; font-size: .925rem; }
 .kepala { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
 
 /* Buat nomor */
@@ -270,7 +269,6 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .menu i { font-size: 1.5rem; }
   .menu a[aria-current] i { color: var(--tinta); transform: translateY(-16px); }
   .penanda { inset: -24px auto auto 50%; width: 50px; height: 50px; margin-left: -25px; border-radius: 50%; box-shadow: inset 0 1px 0 #fff9, 0 0 0 5px var(--dasar), 0 8px 14px #1c284259; }
-  .uji { padding: 10px 16px; }
   main { padding: 20px 16px 32px; }
   .hak { padding: 0 16px 20px; }
   .sebulan button { height: 44px; }
