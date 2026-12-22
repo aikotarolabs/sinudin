@@ -64,6 +64,9 @@ function rodaNomor(nomor) {
 
 const kerangka = n => h('div', { class: 'kerangka', role: 'status', 'aria-label': 'Memuat' }, Array.from({ length: n }, () => h('span')));
 
+const IKON_KODE = { '000': 'envelope-simple', '020': 'armchair', '050': 'chart-bar', '090': 'suitcase-rolling', 420: 'graduation-cap', '420SK': 'seal-check', 800: 'identification-card', 810: 'shopping-cart', 850: 'calendar-check', 900: 'coins' };
+const ikonKode = kode => h('span', { class: 'keping' }, ikon(IKON_KODE[kode] || 'file-text'));
+
 function kabari(teks) {
   $('#kabar').replaceChildren(h('p', {}, teks));
   clearTimeout(kabarWaktu);
@@ -267,13 +270,13 @@ const ringkas = b => b.jenis === 'cuti' ? `Cuti ${b.jenis_cuti.toLowerCase()}` :
 
 function halamanBuat(main) {
   const kerja = h('div');
-  const baru = h('section', { class: 'baru' }, h('h2', {}, 'Baru dibuat'), kerangka(4));
+  const baru = h('section', { class: 'baru' }, h('h2', {}, h('span', {}, 'Baru dibuat')), kerangka(4));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buat nomor surat')), h('div', { class: 'buat' }, kerja, baru));
 
   const muatBaru = async () => {
     try {
       const { baris } = await minta('surat.daftar', { tahun: Number(D.hariIni.slice(0, 4)) });
-      baru.replaceChildren(h('h2', {}, 'Baru dibuat'), baris.length
+      baru.replaceChildren(h('h2', {}, h('span', {}, 'Baru dibuat')), baris.length
         ? h('ol', {}, baris.slice(0, 6).map(b => h('li', { class: b.status === 'Batal' && 'batal' }, h('span', { class: 'nomor' }, b.nomor), h('p', { class: 'redup kecil' }, [b.pihak, ringkas(b)].filter(Boolean).join(', ')))))
         : h('p', { class: 'redup kecil' }, 'Belum ada surat tahun ini.'));
     } catch (err) { baru.lastChild.replaceWith(h('p', { class: 'galat' }, err.message)); }
@@ -281,12 +284,12 @@ function halamanBuat(main) {
 
   const pilihKode = () => kerja.replaceChildren(
     h('p', { class: 'redup' }, 'Pilih kode surat.'), h('br'),
-    h('div', { class: 'kode' }, D.kode.filter(k => k.aktif === 'ya').map(k => h('button', { type: 'button', onclick: e => { e.currentTarget.classList.add('pindah'); ganti(() => isi(k)); } }, h('b', {}, k.kode), k.nama))));
+    h('div', { class: 'kode' }, D.kode.filter(k => k.aktif === 'ya').map(k => h('button', { type: 'button', onclick: e => { e.currentTarget.classList.add('pindah'); ganti(() => isi(k)); } }, ikonKode(k.kode), h('span', {}, h('b', {}, k.kode), k.nama)))));
 
   const isi = k => {
     const kunci = crypto.randomUUID(); // tetap sama saat dicoba ulang, agar tidak ada nomor ganda
     kerja.replaceChildren(
-      h('div', { class: 'terpilih pindah' }, h('div', {}, h('b', {}, k.kode), k.nama), tombol('Ganti kode', () => ganti(pilihKode))),
+      h('div', { class: 'terpilih pindah' }, h('div', { class: 'judul-kode' }, ikonKode(k.kode), h('b', {}, k.kode), k.nama), tombol('Ganti kode', () => ganti(pilihKode))),
       formulir(isianSurat(k), 'Buat nomor', async f => {
         const { nomor } = await minta('surat.buat', { ...f, kode: k.kode, kunci });
         const songket = h('canvas', { 'aria-hidden': 'true' });

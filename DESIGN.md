@@ -8,6 +8,10 @@
 
 **Motif:** `docs/tenun.js` menggambar pucuk rebung dan saik galamai sel demi sel. Dipakai di halaman masuk, kaki menu, dan kartu hasil. Jangan dipakai di belakang teks atau tabel.
 
+**Bahan timbul:** permukaan sewarna dasar `#e9eef8`, terangkat oleh bayangan ganda (`--timbul`), dan cekung saat ditekan (`--cekung`). Dipakai untuk tombol, ubin kode, dan wadah tabel. Isian tetap bergaris tepi agar batasnya jelas.
+
+**Dari referensi pemilik:** ubin ikon dan bilah bawah HP dengan tombol terangkat, halaman buku agenda berspiral untuk "Baru dibuat", dan tepi kertas sobek di halaman masuk.
+
 **Gerak:**
 - Utama: roda angka saat nomor terbit, sekitar 1 detik.
 - Kesinambungan: kode yang dipilih berpindah menjadi judul formulir, dan penanda menu bergeser ke halaman aktif.
