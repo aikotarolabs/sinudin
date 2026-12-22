@@ -20,6 +20,8 @@ function h(tag, atribut, ...isi) {
   el.append(...isi.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
   return el;
 }
+// Logo bergerak, diam bila perangkat meminta gerakan dikurangi.
+const logo = alt => h('picture', { class: 'logo' }, h('source', { media: '(prefers-reduced-motion: reduce)', srcset: 'gambar/sinudin.png?2' }), h('img', { src: 'gambar/sinudin.webp', alt }));
 const ikon = (nama, isi) => h('i', { class: `${isi ? 'ph-fill' : 'ph'} ph-${nama}`, 'aria-hidden': 'true' });
 const tombol = (teks, klik, { gaya = '', i, tipe = 'button' } = {}) => h('button', { type: tipe, class: 'tombol ' + gaya, onclick: klik }, i && ikon(i), teks);
 const tombolIkon = (i, label, klik) => h('button', { type: 'button', class: 'tombol ikon', 'aria-label': label, title: label, onclick: klik }, ikon(i));
@@ -144,7 +146,7 @@ function halamanMasuk(judul, form, pesan) {
   $('#app').replaceChildren(h('div', { class: 'masuk' },
     h('div', { class: 'muka' },
       h('div', { class: 'alam' }, songket, h('img', { src: 'gambar/masuk.webp?3', alt: '' })),
-      h('div', { class: 'lambang' }, h('img', { src: 'gambar/solsel.png', alt: 'Logo Kabupaten Solok Selatan' }), h('img', { src: 'gambar/sinudin.png', alt: 'Logo SINUDIN' })),
+      h('div', { class: 'lambang' }, h('img', { src: 'gambar/solsel.png', alt: 'Logo Kabupaten Solok Selatan' }), logo('Logo SINUDIN')),
       h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'), h('small', {}, HAK_CIPTA))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
   tenun(songket, { sel: 8, kilau: true });
@@ -231,7 +233,7 @@ function tampil() {
   const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'rangka' },
     h('header', { class: 'sisi' },
-      h('div', { class: 'merek' }, h('img', { src: 'gambar/sinudin.png', alt: '' }), 'SINUDIN'),
+      h('div', { class: 'merek' }, logo(''), 'SINUDIN'),
       h('nav', { class: 'menu', 'aria-label': 'Menu utama' }, boleh.filter(([, x]) => !x.tersembunyi).map(([k, x]) =>
         h('a', { href: '#' + k, 'aria-current': k === kini && 'page' }, k === kini && h('span', { class: 'penanda' }), ikon(x.i, k === kini), h('span', {}, x.judul)))),
       songket,

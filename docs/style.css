@@ -87,8 +87,11 @@ progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .masuk .alam canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; mask-image: radial-gradient(circle at 80px 60px, transparent 64px, #000 120px); }
 .masuk .muka > .alas { position: relative; display: grid; gap: 6px; padding: 32px 48px 40px; background: var(--biru); color: #fff; }
 .masuk .muka > .alas::before { content: ""; position: absolute; inset: auto 0 calc(100% - 1px); height: 34px; background: url("gambar/sobek.svg") center / 100% 100%; }
-.masuk .lambang { position: absolute; top: 40px; left: 40px; z-index: 1; display: flex; gap: 10px; }
+/* Berkas logo SINUDIN 1:1 dengan jarak tepi untuk pendar, jadi dibuat 45/40 kali agar gambarnya setinggi logo daerah. */
+.logo { display: contents; }
+.masuk .lambang { position: absolute; top: 40px; left: 40px; z-index: 1; display: flex; align-items: center; gap: 4px; }
 .masuk .lambang img { height: 40px; }
+.masuk .lambang .logo img { height: 45px; margin: -2.5px 0; }
 .masuk .muka h1 { color: var(--kuning); font-size: 4rem; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
 .masuk .muka p, .masuk .muka small { color: #dde6f8; }
 .masuk .muka small { margin-top: 8px; font-size: .8rem; }
@@ -100,8 +103,8 @@ progress { width: 100%; height: 10px; accent-color: var(--biru); }
 /* Rangka */
 .rangka { min-height: 100dvh; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
 .sisi { background: var(--kain); padding: 20px 12px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100dvh; }
-.merek { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 800; font-size: 1.2rem; letter-spacing: -.02em; }
-.merek img { height: 40px; }
+.merek { display: flex; align-items: center; gap: 6px; padding: 0 4px; font-weight: 800; font-size: 1.2rem; letter-spacing: -.02em; }
+.merek img { height: 45px; }
 .menu { display: grid; gap: 4px; }
 .menu a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--bulat); position: relative; isolation: isolate; color: #3c4a68; text-decoration: none; font-weight: 550; transition: color .16s, background .16s; }
 .menu a:hover { background: #ffffff99; }
@@ -250,13 +253,14 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .masuk .alam canvas { display: none; }
   .masuk .lambang { top: 20px; left: 20px; }
   .masuk .lambang img { height: 32px; }
+  .masuk .lambang .logo img { height: 36px; margin: -2px 0; }
   .masuk .muka > .alas { padding: 18px 24px; }
   .masuk .muka h1 { font-size: 2.4rem; }
   .masuk .badan { padding: 32px 24px; align-items: start; }
   .rangka { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .sisi { position: static; height: auto; flex-direction: row; align-items: center; padding: 12px 8px 38px 16px; background: var(--biru); color: #fff; }
-  .merek { padding: 0; }
-  .merek img { height: 38px; padding: 4px 6px; background: var(--kertas); border-radius: 8px; }
+  .merek { gap: 10px; padding: 0; }
+  .merek img { height: 38px; background: var(--kertas); border-radius: 8px; }
   .sisi canvas { display: none; }
   .saya { margin: 0 0 0 auto; }
   .saya div { display: none; }
