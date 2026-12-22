@@ -67,7 +67,7 @@ function sampul(buku) {
     h('section', { class: 'sampul' }, songketCetak(105, 126), h('img', { class: 'alam', src: 'gambar/masuk.webp?3', alt: '' }),
       h('div', { class: 'instansi' }, h('img', { src: 'gambar/solsel.png', alt: '' }), h('p', {}, D.kop[0], h('br'), h('b', {}, D.kop[1]))),
       h('div', { class: 'judul' }, h('h1', {}, 'Buku Rekap', h('br'), 'Nomor Surat'), h('p', {}, 'Tahun ', h('b', {}, String(buku.tahun)))),
-      h('div', { class: 'alas' }, h('img', { src: 'gambar/sobek.svg', alt: '' }), h('div', {}, h('b', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas')))),
+      h('div', { class: 'alas' }, h('img', { src: 'gambar/sobek.svg', alt: '' }), h('img', { class: 'logo-buku', src: 'gambar/logo-cetak.png', alt: '' }), h('div', {}, h('b', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas')))),
     h('section', {}, h('h2', {}, 'RINGKASAN', h('br'), `TAHUN ${buku.tahun}`),
       h('table', {}, h('colgroup', {}, h('col', { class: 'l-tgl' }), h('col'), h('col', { class: 'l-tgl' }), h('col', { class: 'l-pihak' }), h('col', { class: 'l-pihak' })),
         h('thead', {}, h('tr', {}, ['Kode', 'Nama', 'Jumlah', 'Nomor Pertama', 'Nomor Terakhir'].map(j => h('th', { scope: 'col' }, j)))),
