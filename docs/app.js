@@ -144,7 +144,7 @@ function halamanMasuk(judul, form, pesan) {
   $('#app').replaceChildren(h('div', { class: 'masuk' },
     h('div', { class: 'muka' },
       h('div', { class: 'alam' }, h('img', { src: 'gambar/masuk.webp?2', alt: '' }), songket),
-      h('img', { src: 'logo.png', alt: 'Logo Kabupaten Solok Selatan' }),
+      h('div', { class: 'lambang' }, h('img', { src: 'logo.png', alt: 'Logo Kabupaten Solok Selatan' }), h('img', { src: 'gambar/sinudin.png', alt: 'Logo SINUDIN' })),
       h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'), h('small', {}, HAK_CIPTA))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
   tenun(songket, { sel: 8, kilau: true });
@@ -232,7 +232,7 @@ function tampil() {
   const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'rangka' },
     h('header', { class: 'sisi' },
-      h('div', { class: 'merek' }, h('img', { src: 'logo.png', alt: '' }), 'SINUDIN'),
+      h('div', { class: 'merek' }, h('img', { src: 'gambar/sinudin.png', alt: '' }), 'SINUDIN'),
       h('nav', { class: 'menu', 'aria-label': 'Menu utama' }, boleh.filter(([, x]) => !x.tersembunyi).map(([k, x]) =>
         h('a', { href: '#' + k, 'aria-current': k === kini && 'page' }, k === kini && h('span', { class: 'penanda' }), ikon(x.i, k === kini), h('span', {}, x.judul)))),
       songket,
@@ -295,14 +295,14 @@ const ringkas = b => b.jenis === 'cuti' ? `Cuti ${b.jenis_cuti.toLowerCase()}` :
 
 function halamanBuat(main) {
   const kerja = h('div');
-  const baru = h('section', { class: 'baru' }, h('h2', {}, h('span', {}, 'Baru dibuat')), kerangka(4));
+  const baru = h('section', { class: 'baru' }, h('h2', {}, h('span', {}, 'Baru dibuat')), kerangka(5));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buat nomor surat')), h('div', { class: 'buat' }, kerja, baru));
 
   const muatBaru = async () => {
     try {
       const { baris } = await minta('surat.daftar', { tahun: Number(D.hariIni.slice(0, 4)) });
       baru.replaceChildren(h('h2', {}, h('span', {}, 'Baru dibuat')), baris.length
-        ? h('ol', {}, baris.slice(0, 6).map(b => h('li', { class: b.status === 'Batal' && 'batal' }, h('span', { class: 'nomor' }, b.nomor), h('p', { class: 'redup kecil' }, [b.pihak, ringkas(b)].filter(Boolean).join(', ')))))
+        ? h('ol', {}, baris.slice(0, 5).map(b => h('li', { class: b.status === 'Batal' && 'batal' }, h('span', { class: 'nomor' }, b.nomor), h('p', { class: 'redup kecil' }, [b.pihak, ringkas(b)].filter(Boolean).join(', ')))))
         : h('p', { class: 'redup kecil' }, 'Belum ada surat tahun ini.'));
     } catch (err) { baru.lastChild.replaceWith(h('p', { class: 'galat' }, err.message)); }
   };
