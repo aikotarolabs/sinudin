@@ -426,14 +426,14 @@ function cariBaris(p, masuk) {
   throw galat('Surat tidak ditemukan.');
 }
 
-// Data sementara masih ditimpa dari Sheet lama setiap dini hari, jadi belum boleh dikoreksi di sini.
+// Data sementara masih ditimpa dari Sheet lama setiap dini hari. Hanya super admin yang boleh mengoreksinya; koreksinya dipertahankan saat ditimpa.
 function sementara(t, masuk) {
   var sumber = masuk ? (typeof SUMBER_MASUK === 'undefined' ? {} : SUMBER_MASUK) : (typeof SUMBER === 'undefined' ? {} : SUMBER);
   return t < TAHUN_MULAI && !!sumber[t] && !prop().getProperty('IMPOR_' + (masuk ? 'MASUK_' : 'SURAT_') + t);
 }
 function dariRiwayat(r) { return r.kunci.indexOf('riwayat-') === 0; }
-function wajibFinal(c, masuk) {
-  if (dariRiwayat(c.r) && sementara(c.t, masuk)) throw galat('Data ini masih sementara dari Google Form lama. Koreksi di Sheet lama; perubahannya masuk dini hari berikutnya.', 'KUNCI');
+function wajibFinal(c, masuk, u) {
+  if (u.peran !== 'super' && dariRiwayat(c.r) && sementara(c.t, masuk)) throw galat('Surat ini tidak dapat diubah.', 'KUNCI');
 }
 
 function daftarTahun() {
@@ -602,9 +602,10 @@ function suratKelompok(p) {
   return { kelompok: '' };
 }
 
-// Hanya surat tahun berjalan yang dapat dikoreksi, oleh siapa pun dan walau bukunya sedang dibuka sementara.
+// Super admin boleh mengoreksi semua surat. Peran lain hanya surat tahun berjalan, walau bukunya sedang dibuka sementara.
 function wajibBolehKoreksi(c, u, hanyaMilik) {
-  if (c.t !== tahunKini()) throw galat('Hanya surat tahun berjalan yang dapat diubah. Buku ' + c.t + ' hanya dapat dilihat.', 'KUNCI');
+  if (u.peran === 'super') return;
+  if (c.t !== tahunKini()) throw galat('Surat ini tidak dapat diubah.', 'KUNCI');
   if (hanyaMilik && PERAN_TINGGI.indexOf(u.peran) < 0 && c.r.dibuat_oleh !== u.username) {
     throw galat('Anda hanya dapat mengoreksi surat yang Anda buat sendiri. Hubungi admin.', 'HAK');
   }
@@ -623,6 +624,15 @@ function terapkan(r, baru) {
   });
 }
 
+// Riwayat dari Sheet lama tidak selalu lengkap: hanya isian yang dikirim yang diganti, tanggal kosong berarti tetap.
+function isianRiwayat(p, r) {
+  var o = {};
+  ['pihak', 'penugas', 'perihal', 'tujuan'].forEach(function (k) { if (p[k] !== undefined) o[k] = teks(p[k], 'Isian ' + k, 2000, !!r[k]); });
+  ['tanggal', 'mulai', 'selesai'].forEach(function (k) { if (p[k] && p[k] !== r[k]) o[k] = tanggal(p[k], 'Tanggal'); });
+  if ((o.mulai || o.selesai) && (o.selesai || r.selesai) < (o.mulai || r.mulai)) throw galat('Tanggal selesai lebih awal dari tanggal mulai.');
+  return o;
+}
+
 function cariSurat(p) {
   return cariBaris(p, false);
 }
@@ -631,8 +641,8 @@ function suratUbah(p, u) {
   return denganKunci(function () {
     var c = cariSurat(p);
     wajibBolehKoreksi(c, u, true);
-    wajibFinal(c, false);
-    var baru = isianSurat(p, cariKode(c.r.kode).jenis);
+    wajibFinal(c, false, u);
+    var baru = dariRiwayat(c.r) ? isianRiwayat(p, c.r) : isianSurat(p, cariKode(c.r.kode).jenis);
     if (baru.tanggal && Number(baru.tanggal.slice(0, 4)) !== c.t) throw galat('Tanggal surat harus tetap di tahun ' + c.t + '.');
     var beda = terapkan(c.r, baru);
     if (!beda.length) return {};
@@ -658,7 +668,7 @@ function suratStatus(p, u) {
 }
 
 function simpanSurat(c, u) {
-  wajibFinal(c, false);
+  wajibFinal(c, false, u);
   c.r.diubah_oleh = u.username;
   c.r.diubah_pada = sekarang();
   tulis(c.s, KOLOM.surat, c.r, c.r._baris);
@@ -743,7 +753,7 @@ function wajibBolehMenyusul(t) {
 }
 
 function simpanAgenda(c, u) {
-  wajibFinal(c, true);
+  wajibFinal(c, true, u);
   c.r.diubah_oleh = u.username;
   c.r.diubah_pada = sekarang();
   tulis(c.s, KOLOM.agenda, c.r, c.r._baris);
@@ -767,7 +777,7 @@ function agendaDisposisi(p, u) {
   var disposisi = isianDisposisi(p.disposisi);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    wajibBolehMenyusul(c.t);
+    if (u.peran !== 'super') wajibBolehMenyusul(c.t);
     if (disposisi === c.r.disposisi) return {};
     var lama = c.r.disposisi;
     c.r.disposisi = disposisi;
@@ -865,7 +875,7 @@ function agendaUnggah(p, u) {
   var bita = bacaPdf(p.isi, true, MAKS_BERKAS);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    wajibFinal(c, true);
+    wajibFinal(c, true, u);
     wajibBolehMenyusul(c.t);
     var lama = c.r.berkas;
     c.r.berkas = folderMasuk(c.t).createFile(Utilities.newBlob(bita, 'application/pdf', 'Surat masuk ' + c.r.agenda + ' - ' + c.t + '.pdf')).getId();
@@ -879,9 +889,9 @@ function agendaUnggah(p, u) {
 function agendaBerkas(p) { return kirimBerkas(cariAgenda(p).r, p); }
 function suratBerkas(p) { return kirimBerkas(cariSurat(p).r, p); }
 
-function suratUntukBerkas(p) {
+function suratUntukBerkas(p, u) {
   var c = cariSurat(p);
-  wajibFinal(c, false);
+  wajibFinal(c, false, u);
   wajibBolehMenyusul(c.t);
   if (c.r.status === 'Batal') throw galat('Surat ini sudah dibatalkan.');
   return c;
@@ -899,7 +909,7 @@ function tautkanBerkas(c, id, u) {
 function suratUnggah(p, u) {
   var bita = bacaPdf(p.isi, true, MAKS_BERKAS);
   return denganKunci(function () {
-    var c = suratUntukBerkas(p);
+    var c = suratUntukBerkas(p, u);
     tautkanBerkas(c, folderKeluar(c.t, c.r.kode).createFile(Utilities.newBlob(bita, 'application/pdf', namaBerkas(c.r.nomor))).getId(), u);
     return {};
   });
@@ -912,7 +922,7 @@ function suratUnggahBesar(p, u) {
   if (!(dari >= 0 && dari < total && dari % POTONGAN === 0)) throw galat('Bagian berkas tidak terbaca. Unggah ulang.');
   var bita = bacaPdf(p.isi, dari === 0, POTONGAN);
   if (bita.length !== Math.min(POTONGAN, total - dari)) throw galat('Bagian berkas tidak lengkap. Unggah ulang.');
-  var c = suratUntukBerkas(p);
+  var c = suratUntukBerkas(p, u);
   if (cariKode(c.r.kode).jenis !== 'sk') throw galat('Berkas lebih dari 1 MB. Hanya SK yang boleh lebih besar.');
   var ingatan = CacheService.getScriptCache();
   var kunci = 'UNGGAH_' + u.username + '_' + p.tahun + '_' + p.kunci + '_' + total;
@@ -937,7 +947,7 @@ function suratUnggahBesar(p, u) {
   if (kodeJawab === 308) return { selesai: false };
   if (kodeJawab !== 200 && kodeJawab !== 201) throw new Error('Drive menjawab ' + kodeJawab + ' pada bagian ' + dari);
   var id = JSON.parse(jawab.getContentText()).id;
-  denganKunci(function () { tautkanBerkas(suratUntukBerkas(p), id, u); });
+  denganKunci(function () { tautkanBerkas(suratUntukBerkas(p, u), id, u); });
   return { selesai: true };
 }
 
@@ -1313,6 +1323,18 @@ function tabImpor(nama, kolom) {
   return s;
 }
 
+// Koreksi super admin pada data sementara menggantikan baris dari Sheet lama.
+function pertahankanKoreksi(s, kolom, daftar) {
+  var koreksi = {};
+  baca(s, kolom).forEach(function (r) { if (r.diubah_oleh) koreksi[r.kunci] = r; });
+  return daftar.map(function (x) {
+    var r = koreksi[x.kunci];
+    if (!r) return x;
+    r.berkas = r.berkas || x.berkas;
+    return r;
+  });
+}
+
 function imporSurat(t, sumber) {
   var jumlah = [];
   var semua = Object.keys(sumber).sort().reduce(function (hasil, kode) {
@@ -1327,7 +1349,7 @@ function imporSurat(t, sumber) {
     var s = tabImpor('Surat ' + t, KOLOM.surat);
     var salinan = petaSalinan(t);
     semua.forEach(function (r) { r.berkas = salinan[r.kode + '/' + r.urut] || ''; });
-    tulisBanyak(s, KOLOM.surat, semua);
+    tulisBanyak(s, KOLOM.surat, pertahankanKoreksi(s, KOLOM.surat, semua));
     return 'Surat ' + t + ': ' + semua.length + ' surat. ' + jumlah.join(', ');
   });
 }
@@ -1350,14 +1372,20 @@ function imporMasuk(t, sumber) {
   var sisa = [];
   arsip.forEach(function (a, i) {
     var x = calon[i];
-    if (!x || calon.filter(function (y) { return y === x; }).length > 1) { sisa.push(jadi(a, 'ARSIP-0' + (sisa.length + 1))); return; }
+    if (!x || calon.filter(function (y) { return y === x; }).length > 1) {
+      var y = jadi(a, 'ARSIP-0' + (sisa.length + 1));
+      y.kunci = 'riwayat-masuk-' + t + '-arsip-' + (y.berkas || a._baris); // nomor ARSIP bisa bergeser saat diimpor ulang
+      sisa.push(y);
+      return;
+    }
     x.nomor = a.nomor; x.disposisi = a.disposisi; x.berkas = idBerkas(a.berkas);
   });
   var salinan = {};
   baca(tab('Berkas Lama ' + t, KOLOM.berkasLama), KOLOM.berkasLama).forEach(function (r) { salinan[r.asal] = r.salinan; });
   sisa.concat(catatan).forEach(function (x) { salinArsip(x, t, salinan); });
   return denganKunci(function () {
-    tulisBanyak(tabImpor('Masuk ' + t, KOLOM.agenda), KOLOM.agenda, sisa.concat(catatan));
+    var s = tabImpor('Masuk ' + t, KOLOM.agenda);
+    tulisBanyak(s, KOLOM.agenda, pertahankanKoreksi(s, KOLOM.agenda, sisa.concat(catatan)));
     return 'Surat masuk ' + t + ': ' + catatan.length + ' catatan, ' + (arsip.length - sisa.length) + ' arsip terpasang, ' + sisa.length + ' arsip berdiri sendiri';
   });
 }

@@ -101,10 +101,10 @@ const folder = process.argv[2] || '.';
 
     await p.getByRole('link', { name: 'Surat masuk' }).click(); await p.locator('tbody tr').nth(1).waitFor(); await foto('9-surat-masuk');
 
-    // Surat tahun lalu hanya dapat dilihat, juga oleh super admin.
+    // Super admin mengubah riwayat tahun lalu.
     await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByRole('heading', { name: 'Surat keluar' }).waitFor(); await p.getByLabel('Tahun', { exact: true }).selectOption('2026'); await p.getByLabel('Kode surat').selectOption('090'); await p.getByText('45 surat, halaman').waitFor();
-    await p.locator('tbody tr').first().click(); await p.getByText('Hanya surat tahun berjalan').waitFor(); await foto('13-tahun-lalu');
-    assert.equal(await p.getByRole('button', { name: /Ubah isi|Batalkan surat/ }).count(), 0); await p.keyboard.press('Escape');
+    await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ubah isi' }).click(); await p.getByLabel('Yang ditugaskan').waitFor(); await foto('13-ubah-tahun-lalu');
+    await p.getByLabel('Yang ditugaskan').fill('Pegawai Benar'); await p.getByRole('button', { name: 'Simpan perubahan' }).click(); await p.getByRole('cell', { name: 'Pegawai Benar' }).waitFor();
     await p.getByLabel('Kode surat').selectOption(''); await p.getByLabel('Tahun', { exact: true }).selectOption('2027');
 
 

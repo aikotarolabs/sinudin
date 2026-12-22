@@ -250,8 +250,8 @@ addEventListener('hashchange', () => ganti(() => { tampil(); $('main')?.focus({ 
 const KEADAAN_BERKAS = { ya: 'Sudah diunggah', dilepas: 'Diarsipkan di luar SINUDIN', '': 'Belum ada' };
 // Berkas boleh menyusul untuk tahun berjalan dan tahun lalu.
 const tahunIni = () => Number(D.hariIni.slice(0, 4));
-const bisaDikoreksi = b => !b.sementara && b.tahun === tahunIni();
-const bolehBerkas = b => !b.sementara && b.status !== 'Batal' && (b.tahun >= tahunIni() - 1 || !D.tahun.find(t => t.tahun === b.tahun)?.terkunci);
+const bisaDikoreksi = b => superAdmin() || (!b.sementara && b.tahun === tahunIni());
+const bolehBerkas = b => (!b.sementara || superAdmin()) && b.status !== 'Batal' && (b.tahun >= tahunIni() - 1 || !D.tahun.find(t => t.tahun === b.tahun)?.terkunci);
 
 /* ---------- Isian surat ---------- */
 
@@ -278,6 +278,15 @@ function isianSurat(kode, s = {}) {
   return [surat, teks('Penerima', 'pihak', 300), panjang('Perihal', 'perihal')];
 }
 
+// Riwayat Sheet lama: hanya isian yang memang ada, dan tanggal boleh dibiarkan kosong.
+function isianRiwayat(s) {
+  const kolom = { sk: ['perihal'], cuti: ['pihak'], perjadin: ['pihak', 'perihal', 'tujuan'] }[s.jenis] || ['pihak', 'perihal'];
+  const nama = { pihak: s.jenis === 'cuti' ? 'Nama pegawai' : s.penugas || s.jenis === 'perjadin' ? 'Yang ditugaskan' : 'Penerima', penugas: 'Yang menugaskan', perihal: s.jenis === 'sk' ? 'Tentang' : s.jenis === 'perjadin' ? 'Dalam rangka' : 'Perihal', tujuan: 'Tujuan' };
+  const tanggal = (label, k) => isian(label, input(k, { type: 'date', required: false, value: /^\d{4}-\d\d-\d\d$/.test(s[k]) ? s[k] : '' }), s[k] && !/^\d{4}-\d\d-\d\d$/.test(s[k]) && `Tertulis: ${s[k]}. Kosongkan jika tidak diubah.`);
+  return [tanggal('Tanggal surat', 'tanggal'),
+    ['pihak', 'penugas', 'perihal', 'tujuan'].filter(k => s[k] || kolom.includes(k)).map(k => isian(nama[k], h('textarea', { name: k, maxlength: 2000, required: !!s[k] }, s[k]))),
+    (s.mulai || s.selesai || ['cuti', 'perjadin'].includes(s.jenis)) && h('div', { class: 'dua' }, tanggal('Mulai', 'mulai'), tanggal('Selesai', 'selesai'))];
+}
 const isianAlasan = () => isian('Alasan', input('alasan', { maxlength: 300, autocomplete: 'off' }));
 
 const ringkas = b => b.jenis === 'cuti' ? `Cuti ${b.jenis_cuti.toLowerCase()}` : b.perihal;
@@ -384,8 +393,6 @@ function halamanSurat(main) {
 const dibuat = b => [tgl(b.dibuat_pada), b.dibuat_oleh && `oleh ${b.dibuat_oleh}`].filter(Boolean).join(' ');
 
 
-const dataSementara = () => h('p', { class: 'redup kecil' }, 'Data sementara dari Google Form lama, diperbarui setiap dini hari. Koreksi dilakukan di Sheet lama sampai datanya difinalkan.');
-
 function rincian(b, segarkan) {
   const kode = D.kode.find(k => k.kode === b.kode) || { kode: b.kode, nama: '', jenis: b.jenis };
   const label = { sk: ['', 'Tentang'], cuti: ['Nama pegawai', ''], perjadin: ['Yang ditugaskan', 'Dalam rangka'] }[b.jenis] || [b.penugas ? 'Yang ditugaskan' : 'Penerima', 'Perihal'];
@@ -407,7 +414,7 @@ function rincian(b, segarkan) {
       D.pengguna.peran !== 'tamu' && bolehBerkas(b) && tombol(b.berkas ? 'Ganti berkas' : 'Unggah berkas', () => formBerkas({ jenis: 'surat', judul: 'Berkas ' + b.nomor, kunci,
         maks: b.jenis === 'sk' ? MAKS_BERKAS_SK : MAKS_BERKAS, ada: b.berkas, selesai }), { i: 'upload-simple' }),
       bisaDikoreksi(b) && (admin() || milik) && [
-        tombol('Ubah isi', () => bukaDialog('Ubah ' + b.nomor, formulir(isianSurat(kode, b), 'Simpan perubahan', async f => {
+        tombol('Ubah isi', () => bukaDialog('Ubah ' + b.nomor, formulir(b.kunci.startsWith('riwayat-') ? isianRiwayat(b) : isianSurat(kode, b), 'Simpan perubahan', async f => {
           await minta('surat.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
         })), { i: 'pencil-simple' }),
         (batal || admin()) && tombol(batal ? 'Batalkan surat' : 'Pulihkan surat', () => bukaDialog((batal ? 'Batalkan ' : 'Pulihkan ') + b.nomor,
@@ -415,9 +422,7 @@ function rincian(b, segarkan) {
           formulir(isianAlasan(), batal ? 'Batalkan surat' : 'Pulihkan surat', async f => {
             await minta('surat.status', { ...f, ...kunci, status: batal ? 'Batal' : 'Aktif' }); selesai(batal ? 'Surat dibatalkan' : 'Surat dipulihkan');
           })), { gaya: batal ? 'bahaya' : '', i: batal ? 'prohibit' : 'arrow-counter-clockwise' })
-      ]),
-    b.sementara && dataSementara(),
-    admin() && b.tahun !== tahunIni() && h('p', { class: 'redup kecil' }, 'Hanya surat tahun berjalan yang dapat diubah.'));
+      ]));
 }
 
 /* ---------- Surat masuk ---------- */
@@ -494,17 +499,16 @@ function rincianAgenda(b, segarkan) {
 
   bukaDialog('Surat masuk ' + b.agenda, h('dl', {}, data.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'deret' }, b.berkas === 'ya' && tombolAmbil('agenda', kunci, `Surat masuk ${b.agenda} - ${b.tahun}`),
-      !b.sementara && pencatat() && aktif && menyusul && [
+      (!b.sementara || superAdmin()) && pencatat() && aktif && (menyusul || superAdmin()) && [
         tombol(b.disposisi ? 'Ubah disposisi' : 'Isi disposisi', formDisposisi, { gaya: b.disposisi ? '' : 'utama', i: 'user-switch' }),
-        tombol(b.berkas ? 'Ganti scan' : 'Unggah scan', formScan, { i: 'upload-simple' })],
+        menyusul && tombol(b.berkas ? 'Ganti scan' : 'Unggah scan', formScan, { i: 'upload-simple' })],
       bisaDikoreksi(b) && pencatat() && tombol('Ubah isi', () => bukaDialog('Ubah surat masuk ' + b.agenda, formulir(isianAgenda(b), 'Simpan perubahan', async f => {
         await minta('agenda.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
       })), { i: 'pencil-simple' }),
       bisaDikoreksi(b) && pencatat() && (aktif || admin()) && tombol(aktif ? 'Batalkan surat' : 'Pulihkan surat', () => bukaDialog((aktif ? 'Batalkan' : 'Pulihkan') + ' surat masuk ' + b.agenda,
         formulir(isianAlasan(), aktif ? 'Batalkan surat' : 'Pulihkan surat', async f => {
           await minta('agenda.status', { ...f, ...kunci, status: aktif ? 'Batal' : 'Aktif' }); selesai(aktif ? 'Surat dibatalkan' : 'Surat dipulihkan');
-        })), { gaya: aktif ? 'bahaya' : '', i: aktif ? 'prohibit' : 'arrow-counter-clockwise' })),
-    b.sementara && dataSementara());
+        })), { gaya: aktif ? 'bahaya' : '', i: aktif ? 'prohibit' : 'arrow-counter-clockwise' })));
 }
 
 /* ---------- Akun, tab pertama di Pengaturan ---------- */
