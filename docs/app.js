@@ -35,6 +35,35 @@ const tgl = (t, bulan = 'short') => t ? new Date(t.slice(0, 10) + 'T00:00:00Z').
 const PERAN = { admin: 'Admin', petugas: 'Petugas', tamu: 'Tamu pemeriksa' };
 const KELOMPOK = { Dinas: 'Dinas Pendidikan', PTK: 'Pendidik dan Tenaga Kependidikan' };
 
+const tenang = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Pergantian isi dengan perpindahan halus. Browser lama langsung berganti tanpa animasi.
+function ganti(kerja) {
+  if (!document.startViewTransition || tenang()) return kerja();
+  document.startViewTransition(kerja).ready.catch(() => {});
+}
+
+// Angka berputar seperti stempel nomor otomatis, lalu menjadi teks biasa yang dapat disalin.
+function rodaNomor(nomor) {
+  const el = h('output', { 'aria-label': nomor }, nomor);
+  if (tenang()) return el;
+  let ke = 0;
+  const putaran = [];
+  // Dipecah per bagian agar baris hanya putus setelah garis miring.
+  el.replaceChildren(...nomor.split(/(?<=\/)/).map(bagian => h('span', { class: 'bagian-nomor' }, [...bagian].map(c => {
+    if (!/\d/.test(c)) return h('span', { 'aria-hidden': 'true' }, c);
+    const pita = h('span', { class: 'pita' }, [...'01234567890123456789'].slice(0, 11 + Number(c)).map(a => h('span', {}, a)));
+    putaran.push([pita, ke++]);
+    return h('span', { class: 'roda', 'aria-hidden': 'true' }, pita);
+  }))));
+  requestAnimationFrame(() => Promise.all(putaran.map(([pita, i]) => pita.animate(
+    [{ transform: 'translateY(0)' }, { transform: `translateY(-${(pita.childElementCount - 1) / pita.childElementCount * 100}%)` }],
+    { duration: 620 + i * 45, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'forwards' }).finished)).then(() => el.replaceChildren(nomor), () => {}));
+  return el;
+}
+
+const kerangka = n => h('div', { class: 'kerangka', role: 'status', 'aria-label': 'Memuat' }, Array.from({ length: n }, () => h('span')));
+
 function kabari(teks) {
   $('#kabar').replaceChildren(h('p', {}, teks));
   clearTimeout(kabarWaktu);
@@ -105,11 +134,13 @@ function bukaDialog(judul, ...isi) {
 
 function halamanMasuk(judul, form, pesan) {
   dialog.close();
+  const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'masuk' },
-    h('div', { class: 'muka' },
+    h('div', { class: 'muka' }, songket,
       h('img', { src: 'logo.png', alt: 'Logo Kabupaten Solok Selatan' }),
       h('div', {}, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas, Dinas Pendidikan Kabupaten Solok Selatan'))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
+  tenun(songket, { sel: 8, kilau: true });
 }
 
 const sandiBaru = (label = 'Password', name = 'sandi') => isian(label, input(name, { type: 'password', autocomplete: 'new-password', minlength: 8 }), 'Minimal 8 karakter');
@@ -178,16 +209,20 @@ async function mulai() {
   tampil();
 }
 
+let rangkaPernah = false;
+
 function tampil() {
   if (!D || D.pengguna.gantiSandi) return;
   const boleh = Object.entries(HALAMAN).filter(([, x]) => x.peran.includes(D.pengguna.peran));
   const kini = boleh.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : boleh[0][0];
   const main = h('main', { tabindex: '-1' });
+  const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'rangka' },
     h('header', { class: 'sisi' },
       h('div', { class: 'merek' }, h('img', { src: 'logo.png', alt: '' }), 'SINUDIN'),
       h('nav', { class: 'menu', 'aria-label': 'Menu utama' }, boleh.map(([k, x]) =>
-        h('a', { href: '#' + k, 'aria-current': k === kini && 'page' }, ikon(x.i, k === kini), x.judul))),
+        h('a', { href: '#' + k, 'aria-current': k === kini && 'page' }, k === kini && h('span', { class: 'penanda' }), ikon(x.i, k === kini), h('span', {}, x.judul)))),
+      songket,
       h('div', { class: 'saya' },
         h('div', {}, h('b', {}, D.pengguna.nama), h('small', {}, PERAN[D.pengguna.peran])),
         tombolIkon('key', 'Ganti password', () => bukaDialog('Ganti password', formGantiSandi())),
@@ -195,10 +230,11 @@ function tampil() {
     h('div', {},
       D.masaUji && h('p', { class: 'uji' }, ikon('flask'), `Masa uji. Nomor berawalan UJI bukan nomor resmi. Penomoran resmi mulai 1 Januari ${D.tahunMulai}.`),
       main)));
+  if (!rangkaPernah) { rangkaPernah = true; tenun(songket, { sel: 5 }); } else tenun(songket, { sel: 5, diam: true });
   document.title = HALAMAN[kini].judul + ' - SINUDIN';
   HALAMAN[kini].isi(main);
 }
-addEventListener('hashchange', () => { tampil(); $('main')?.focus(); scrollTo(0, 0); });
+addEventListener('hashchange', () => ganti(() => { tampil(); $('main')?.focus({ preventScroll: true }); scrollTo(0, 0); }));
 
 /* ---------- Isian surat ---------- */
 
@@ -231,7 +267,7 @@ const ringkas = b => b.jenis === 'cuti' ? `Cuti ${b.jenis_cuti.toLowerCase()}` :
 
 function halamanBuat(main) {
   const kerja = h('div');
-  const baru = h('section', { class: 'baru' }, h('h2', {}, 'Baru dibuat'), h('p', { class: 'redup kecil' }, 'Memuat...'));
+  const baru = h('section', { class: 'baru' }, h('h2', {}, 'Baru dibuat'), kerangka(4));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buat nomor surat')), h('div', { class: 'buat' }, kerja, baru));
 
   const muatBaru = async () => {
@@ -240,23 +276,25 @@ function halamanBuat(main) {
       baru.replaceChildren(h('h2', {}, 'Baru dibuat'), baris.length
         ? h('ol', {}, baris.slice(0, 6).map(b => h('li', { class: b.status === 'Batal' && 'batal' }, h('span', { class: 'nomor' }, b.nomor), h('p', { class: 'redup kecil' }, [b.pihak, ringkas(b)].filter(Boolean).join(', ')))))
         : h('p', { class: 'redup kecil' }, 'Belum ada surat tahun ini.'));
-    } catch (err) { baru.lastChild.textContent = err.message; }
+    } catch (err) { baru.lastChild.replaceWith(h('p', { class: 'galat' }, err.message)); }
   };
 
   const pilihKode = () => kerja.replaceChildren(
     h('p', { class: 'redup' }, 'Pilih kode surat.'), h('br'),
-    h('div', { class: 'kode' }, D.kode.filter(k => k.aktif === 'ya').map(k => h('button', { type: 'button', onclick: () => isi(k) }, h('b', {}, k.kode), k.nama))));
+    h('div', { class: 'kode' }, D.kode.filter(k => k.aktif === 'ya').map(k => h('button', { type: 'button', onclick: e => { e.currentTarget.classList.add('pindah'); ganti(() => isi(k)); } }, h('b', {}, k.kode), k.nama))));
 
   const isi = k => {
     const kunci = crypto.randomUUID(); // tetap sama saat dicoba ulang, agar tidak ada nomor ganda
     kerja.replaceChildren(
-      h('div', { class: 'terpilih' }, h('div', {}, h('b', {}, k.kode), k.nama), tombol('Ganti kode', pilihKode)),
+      h('div', { class: 'terpilih pindah' }, h('div', {}, h('b', {}, k.kode), k.nama), tombol('Ganti kode', () => ganti(pilihKode))),
       formulir(isianSurat(k), 'Buat nomor', async f => {
         const { nomor } = await minta('surat.buat', { ...f, kode: k.kode, kunci });
-        kerja.replaceChildren(h('div', { class: 'hasil', tabindex: '-1' },
-          h('p', {}, 'Nomor surat sudah dibuat'), h('output', {}, nomor),
+        const songket = h('canvas', { 'aria-hidden': 'true' });
+        kerja.replaceChildren(h('div', { class: 'hasil', tabindex: '-1' }, songket,
+          h('p', {}, 'Nomor surat sudah dibuat'), rodaNomor(nomor),
           h('div', { class: 'deret' }, tombol('Salin nomor', () => salin(nomor), { gaya: 'utama', i: 'copy' }),
-            tombol(`Buat ${k.kode} lagi`, () => isi(k)), tombol('Kode lain', pilihKode))));
+            tombol(`Buat ${k.kode} lagi`, () => ganti(() => isi(k))), tombol('Kode lain', () => ganti(pilihKode)))));
+        tenun(songket, { sel: 5 });
         kerja.firstChild.focus();
         scrollTo(0, 0);
         muatBaru();
@@ -278,7 +316,7 @@ function halamanSurat(main) {
   let urutan = 0;
   const muat = async () => {
     const ke = ++urutan;
-    hasil.replaceChildren(h('p', { class: 'muat' }, 'Memuat surat...'));
+    hasil.replaceChildren(h('div', { class: 'lembar' }, kerangka(6)));
     try {
       const r = await minta('surat.daftar', { ...saring });
       if (ke === urutan) gambar(r);
@@ -350,7 +388,7 @@ function sandiAcak() {
 }
 
 async function halamanAkun(main) {
-  const daftar = h('div', { class: 'lembar' }, h('p', { class: 'muat' }, 'Memuat akun...'));
+  const daftar = h('div', { class: 'lembar' }, kerangka(3));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), daftar);
 
   const muat = async () => {
@@ -426,7 +464,7 @@ function halamanAtur(main) {
   ], 'Tambah', f => simpan('libur.tambah', f, 'Hari libur ditambahkan')));
 
   const kini = Number(D.hariIni.slice(0, 4));
-  const log = h('div', { class: 'lembar' }, h('p', { class: 'muat' }, 'Memuat catatan...'));
+  const log = h('div', { class: 'lembar' }, kerangka(4));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan')),
     bagian('Kode surat', tombol('Tambah kode', () => formKode(), { i: 'plus' }),
       tabel(['Kode', 'Nama', 'Status', ''], [...D.kode].sort((a, b) => a.kode.localeCompare(b.kode)).map(k => h('tr', {},

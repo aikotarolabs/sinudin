@@ -1,0 +1,15 @@
+# Desain SINUDIN
+
+**Gagasan:** dua benda yang dikenal di kantor dan di Solok Selatan. Songket Minang (benang kuning di atas kain biru lembut) menjadi bahan visual, dan stempel nomor otomatis menjadi gerak utama: angka berputar lalu berhenti di nomor surat.
+
+**Warna** (di `docs/style.css`): kain `#e4eaf6`, dasar `#f3f6fb`, biru dinas `#35507f`, tinta `#1c2842`, kuning benang `#f5c842`. Kuning hanya untuk pilihan aktif, hasil nomor, dan benang songket.
+
+**Huruf:** Public Sans, disimpan di `docs/vendor`.
+
+**Motif:** `docs/tenun.js` menggambar pucuk rebung dan saik galamai sel demi sel. Dipakai di halaman masuk, kaki menu, dan kartu hasil. Jangan dipakai di belakang teks atau tabel.
+
+**Gerak:**
+- Utama: roda angka saat nomor terbit, sekitar 1 detik.
+- Kesinambungan: kode yang dipilih berpindah menjadi judul formulir, dan penanda menu bergeser ke halaman aktif.
+- Kilau songket mengikuti kursor hanya di halaman masuk.
+- `prefers-reduced-motion` mematikan semua perpindahan. Tidak ada gerak yang menunda pekerjaan.
