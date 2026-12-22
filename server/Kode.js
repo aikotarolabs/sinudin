@@ -21,6 +21,7 @@ var KOLOM = {
   agenda: ['kunci', 'agenda', 'diterima', 'tanggal', 'nomor', 'asal', 'perihal', 'disposisi', 'berkas', 'status', 'alasan',
     'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada'],
   penerima: ['nama'],
+  berkasLama: ['kode', 'urut', 'tanggal', 'asal', 'salinan'],
   log: ['waktu', 'pelaku', 'aksi', 'rincian']
 };
 
@@ -1226,8 +1227,8 @@ var KOLOM_ASAL = {
   pihak: ['PENERIMA', 'NAMA LENGKAP', 'YANG DITUGASKAN'], penugas: ['YANG MENUGASKAN'],
   perihal: ['PERIHAL', 'TENTANG', 'DALAM RANGKA'], tujuan: ['TEMPAT TUJUAN', 'TEMPAT'],
   mulai: ['TANGGAL MULAI', 'TANGGAL BERANGKAT'], selesai: ['TANGGAL SELESAI', 'TANGGAL KEMBALI'],
-  tanggal: ['TANGGAL SURAT', 'TANGGAL SK'], nomor: ['NOMOR SURAT', 'NOMOR LENGKAP SURAT'], nomor_urut: ['NOMOR URUT'],
-  asal: ['ASAL SURAT'], disposisi: ['DISPOSISI KEPADA'], berkas: ['UPLOAD SCAN SURAT'],
+  tanggal: ['TANGGAL SURAT', 'TANGGAL SK'], nomor: ['NOMOR SURAT', 'NOMOR LENGKAP SURAT'], nomor_urut: ['NOMOR URUT', 'NOMOR URUT SURAT', 'NOMOR URUT SK'],
+  asal: ['ASAL SURAT'], disposisi: ['DISPOSISI KEPADA'], berkas: ['UPLOAD SCAN SURAT', 'UPLOAD SCAN SK'],
   waktu: ['TIMESTAMP', 'STEMPEL WAKTU'], pembuat: ['EMAIL ADDRESS', 'ALAMAT EMAIL']
 };
 
@@ -1242,7 +1243,7 @@ function bacaAsal(id, namaTabAsal) {
     var nilai = rentang.getValues();
     var tampak = rentang.getDisplayValues();
     var judul = tampak[0].map(function (x) { return x.trim().toUpperCase(); });
-    if (judul.indexOf('PERIHAL') < 0 && judul.indexOf('NOMOR SURAT') < 0) continue;
+    if (!judul.some(function (x) { return x === 'PERIHAL' || x === 'NOMOR SURAT' || KOLOM_ASAL.berkas.indexOf(x) >= 0; })) continue;
     var letak = {};
     Object.keys(KOLOM_ASAL).forEach(function (k) {
       letak[k] = judul.reduce(function (ada, x, j) { return ada < 0 && KOLOM_ASAL[k].indexOf(x) >= 0 ? j : ada; }, -1);
@@ -1300,13 +1301,14 @@ function imporSurat(t, sumber) {
   });
 }
 
+function idBerkas(tautan) { var m = /[-\w]{25,}/.exec(tautan); return m ? m[0] : ''; }
+
 // Arsip dipasangkan ke nomor urut hanya bila tanggal dan asal/perihalnya cocok dengan tepat satu surat. Sisanya tetap masuk sebagai baris ARSIP.
 function imporMasuk(t, sumber) {
   var sama = function (a, b) { a = a.toLowerCase().replace(/[^a-z0-9]/g, ''); return !!a && a === b.toLowerCase().replace(/[^a-z0-9]/g, ''); };
-  var id = function (tautan) { var m = /[-\w]{25,}/.exec(tautan); return m ? m[0] : ''; };
   var jadi = function (o, agenda) {
     return { kunci: 'riwayat-masuk-' + t + '-' + agenda, agenda: agenda, diterima: (o.waktu || o.tanggal).slice(0, 10), tanggal: o.tanggal, nomor: o.nomor,
-      asal: o.asal, perihal: o.perihal, disposisi: o.disposisi, berkas: id(o.berkas), status: 'Aktif', dibuat_oleh: o.pembuat, dibuat_pada: o.waktu };
+      asal: o.asal, perihal: o.perihal, disposisi: o.disposisi, berkas: idBerkas(o.berkas), status: 'Aktif', dibuat_oleh: o.pembuat, dibuat_pada: o.waktu };
   };
   var catatan = bacaAsal(sumber[0]).map(function (o) { return jadi(o, o.nomor_urut); });
   var arsip = bacaAsal(sumber[1]);
@@ -1318,7 +1320,7 @@ function imporMasuk(t, sumber) {
   arsip.forEach(function (a, i) {
     var x = calon[i];
     if (!x || calon.filter(function (y) { return y === x; }).length > 1) { sisa.push(jadi(a, 'ARSIP-0' + (sisa.length + 1))); return; }
-    x.nomor = a.nomor; x.disposisi = a.disposisi; x.berkas = id(a.berkas);
+    x.nomor = a.nomor; x.disposisi = a.disposisi; x.berkas = idBerkas(a.berkas);
   });
   var ada = tab('Masuk ' + t, KOLOM.agenda);
   if (!ada || ada.getLastRow() < 2) sisa.concat(catatan).forEach(function (x) { salinArsip(x, t); });
@@ -1358,6 +1360,92 @@ function salinArsip(x, t) {
   }
 }
 
+/* ---------- Berkas surat keluar dari sistem lama ---------- */
+
+// Menyalin scan lama ke folder SINUDIN secara bertahap, lalu menautkannya ke nomor surat setelah riwayat tahunnya diimpor.
+// Pasangannya kode dan nomor urut yang diketik saat mengunggah. Aman dijalankan berulang.
+function berkasLama() {
+  if (typeof SUMBER_BERKAS === 'undefined') return;
+  var batas = Date.now() + 200000; // satu eksekusi Apps Script paling lama 6 menit
+  Object.keys(SUMBER_BERKAS).map(Number).filter(function (t) { return t < TAHUN_MULAI && t <= tahunKini() && !bolehDilepas(t); }).forEach(function (t) {
+    var hasil = salinBerkasLama(t, SUMBER_BERKAS[t], batas);
+    hasil.ditautkan = tautkanBerkasLama(t);
+    console.log('Berkas lama ' + t + ': ' + JSON.stringify(hasil));
+  });
+}
+
+function salinBerkasLama(t, sumber, batas) {
+  var s = denganKunci(function () { return tab('Berkas Lama ' + t, KOLOM.berkasLama, true); });
+  var ada = {};
+  baca(s, KOLOM.berkasLama).forEach(function (r) { ada[r.kode + '/' + r.urut] = r; });
+  var hasil = { berkas: 0, disalin: 0, sisa: 0, gagal: [], tanpaNomor: [] };
+  Object.keys(sumber).sort().forEach(function (kode) {
+    var pilih = {};
+    bacaAsal(sumber[kode]).forEach(function (o) {
+      var id = idBerkas(o.berkas);
+      if (!id) return;
+      if (!/^\d+$/.test(o.nomor_urut) || !Number(o.nomor_urut)) { hasil.tanpaNomor.push(kode + ' baris ' + o._baris); return; }
+      pilih[Number(o.nomor_urut)] = { kode: kode, urut: Number(o.nomor_urut), tanggal: o.tanggal, asal: id }; // unggahan terakhir yang dipakai
+    });
+    Object.keys(pilih).forEach(function (urut) {
+      var x = pilih[urut];
+      var lama = ada[kode + '/' + urut];
+      hasil.berkas++;
+      if (lama && lama.asal === x.asal) return;
+      if (Date.now() > batas) { hasil.sisa++; return; }
+      try {
+        var asal = DriveApp.getFileById(x.asal);
+        var akhiran = /\.\w{2,5}$/.exec(asal.getName());
+        x.salinan = asal.makeCopy(kode + '-0' + urut + (akhiran ? akhiran[0].toLowerCase() : ''), folderKeluar(t, kode)).getId();
+        denganKunci(function () { tulis(s, KOLOM.berkasLama, x, lama ? lama._baris : s.getLastRow() + 1); });
+        hasil.disalin++;
+      } catch (err) {
+        hasil.gagal.push(kode + '/' + urut + ': ' + err);
+      }
+    });
+  });
+  return hasil;
+}
+
+// Hanya mengisi surat yang belum punya berkas, jadi unggahan baru di SINUDIN tidak tertimpa.
+function tautkanBerkasLama(t) {
+  return denganKunci(function () {
+    var surat = tab('Surat ' + t, KOLOM.surat);
+    if (!surat || surat.getLastRow() < 2) return 0;
+    var salinan = {};
+    baca(tab('Berkas Lama ' + t, KOLOM.berkasLama), KOLOM.berkasLama).forEach(function (r) { salinan[r.kode + '/' + r.urut] = r.salinan; });
+    var jumlah = 0;
+    var nilai = baca(surat, KOLOM.surat).map(function (r) {
+      var id = salinan[r.kode + '/' + r.urut];
+      if (r.berkas || !id) return [r.berkas];
+      jumlah++;
+      return [id];
+    });
+    if (jumlah) {
+      surat.getRange(2, KOLOM.surat.indexOf('berkas') + 1, nilai.length, 1).setNumberFormat('@').setValues(nilai);
+      catat('sistem', 'Tautkan berkas lama ' + t, jumlah + ' berkas');
+    }
+    return jumlah;
+  });
+}
+
+// Dijalankan dari editor. Menghapus buku masa uji beserta berkasnya; seluruh Sheet dicadangkan dulu dan berkas masuk sampah Drive.
+function hapusUji() {
+  denganKunci(function () {
+    var t = tahunKini();
+    if (!masaUji(t)) throw new Error('Masa uji sudah selesai.');
+    cadangkan('SINUDIN - Cadangan sebelum hapus data uji ' + hariIni());
+    var jumlah = tabBerkas(t).map(function (x) {
+      var baris = baca(x[0], x[1]);
+      baris.forEach(function (r) { buangBerkas(r.berkas); });
+      buku().deleteSheet(x[0]);
+      return baris.length;
+    });
+    catat('sistem', 'Hapus data uji ' + t, jumlah.join(' dan ') + ' surat');
+    console.log('Data uji dihapus: ' + jumlah.join(' dan ') + ' surat');
+  });
+}
+
 /* ---------- Pemicu otomatis ---------- */
 
 // Berjalan setiap dini hari: membuka buku tahun baru, cadangan akhir tahun, dan cadangan mingguan.
@@ -1383,7 +1471,8 @@ function tugasHarian() {
       p.setProperty('DAFTAR_CADANGAN', JSON.stringify(daftar));
     }
   });
-  imporRiwayat(); // terakhir, agar kegagalan impor tidak menghambat pembukaan tahun baru
+  imporRiwayat(); // setelah buku dibuka, agar kegagalan impor tidak menghambat tahun baru
+  berkasLama();
 }
 
 function cadangkan(nama) {

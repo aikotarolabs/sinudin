@@ -43,11 +43,11 @@ module.exports = function buatServer() {
       getSheetByName: n => lembar.find(l => l.nama === n) || null,
       getId: () => 'a', getSpreadsheetTimeZone: () => 'Asia/Jakarta',
       insertSheet: n => { if (lembar.some(l => l.nama === n)) throw new Error('Sudah ada'); const l = new Lembar(n); lembar.push(l); return l; },
-      getSheets: () => lembar
+      getSheets: () => lembar, deleteSheet: l => { lembar.splice(lembar.indexOf(l), 1); }
     };
   };
   const berkasBaru = (id, blob) => keadaan.berkas[id] = {
-    getId: () => id, getBlob: () => blob, getSize: () => blob.getBytes().length, getMimeType: () => blob.getContentType(),
+    getId: () => id, getBlob: () => blob, getSize: () => blob.getBytes().length, getMimeType: () => blob.getContentType(), getName: () => blob.nama,
     setTrashed: () => { delete keadaan.berkas[id]; }, makeCopy: (n, f) => berkasBaru((f ? f.getId() + '/' : '') + n, blob)
   };
   const pindah = id => f => { keadaan.letak[id] = f.getId(); };

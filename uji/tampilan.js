@@ -39,24 +39,24 @@ const folder = process.argv[2] || '.';
     await p.getByText('SDN 06').waitFor();
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Batalkan surat' }).click(); await p.getByLabel('Alasan').fill('Salah tujuan'); await p.getByRole('button', { name: 'Batalkan surat' }).click();
     await p.locator('tr.batal').waitFor();
-    await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
+    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
     await p.getByLabel('Nama').fill('Pemeriksa Inspektorat'); await p.getByLabel('Username').fill('tamu'); await p.getByLabel('Peran').selectOption('tamu'); await p.getByLabel('berlaku sampai').fill('2027-01-31');
     await foto('7-akun');
     await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandi = await p.locator('dialog dd').nth(1).textContent();
     await p.getByRole('button', { name: 'Sudah dicatat' }).click();
-    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('button', { name: 'Atur di kalender' }).click();
+    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Hari libur' }).click(); await p.getByRole('button', { name: 'Atur di kalender' }).click();
     await p.getByRole('button', { name: 'Tandai libur nasional 2027' }).click(); await p.getByText('26 ditambah').waitFor();
     for (const t of ['11 Januari', '12 Januari']) await p.getByRole('button', { name: t + ' 2027' }).click();
     await p.getByRole('button', { name: '1 Mei 2027' }).first().click(); await p.getByText('27 ditambah').waitFor();
     await p.getByRole('button', { name: 'Simpan', exact: true }).click(); await p.getByText('Isi keterangan').waitFor();
     await p.getByLabel('Keterangan').fill('Libur uji'); await foto('8a-kalender'); await p.getByRole('button', { name: 'Simpan', exact: true }).click();
     await p.getByText('Libur uji').first().waitFor(); assert.equal(await p.getByText('Libur uji', { exact: true }).count(), 2);
+    await foto('8-atur'); await p.getByRole('link', { name: 'Disposisi' }).click();
     await p.locator('tr', { hasText: 'Kabid SMP' }).getByRole('button', { name: 'Ubah' }).click(); await p.getByLabel('Jabatan atau nama').fill('Kabid SMP Baru'); await p.getByRole('button', { name: 'Simpan', exact: true }).click(); await p.getByRole('cell', { name: 'Kabid SMP Baru', exact: true }).waitFor();
-    await p.getByText('Libur uji').first().waitFor(); await p.getByText('Batalkan 420').waitFor();
-    await p.screenshot({ path: `${folder}/8-atur.png`, fullPage: true });
+    await p.getByRole('link', { name: 'Catatan' }).click(); await p.getByText('Batalkan 420').waitFor();
 
-    await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
+    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
     await p.getByLabel('Nama').fill('Staf FO'); await p.getByLabel('Username').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
 
@@ -74,7 +74,7 @@ const folder = process.argv[2] || '.';
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ambil berkas' }).click(); await p.getByRole('link', { name: 'Buka berkas' }).waitFor(); await foto('11-berkas-sk');
     const [sk] = await Promise.all([p.waitForEvent('download'), p.getByRole('link', { name: 'Unduh' }).click()]); assert.ok(require('fs').readFileSync(await sk.path()).equals(isiSk)); await p.getByRole('button', { name: 'Tutup' }).click();
     await p.getByLabel('Berkas', { exact: true }).selectOption('berkas'); await p.getByText('Tidak ada surat yang cocok').waitFor(); await p.getByLabel('Kode surat').selectOption(''); await p.getByText('2 surat, halaman').waitFor(); await foto('12-belum-berkas');
-    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByText('Penyimpanan Google terpakai').waitFor(); await p.getByText('1 tersimpan').waitFor();
+    await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Buku dan berkas' }).click(); await p.getByText('Penyimpanan Google terpakai').waitFor(); await p.getByText('1 tersimpan').waitFor();
 
     // Front office di HP: catat surat dengan dua foto, lalu disposisi menyusul.
     const f = await (await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true, acceptDownloads: true })).newPage(); f.on('pageerror', e => galat.push(e.message));
@@ -120,7 +120,7 @@ const folder = process.argv[2] || '.';
     await q.getByLabel('Username').fill('admin'); await q.getByLabel('Password').fill('sandi-uji-1'); await q.getByRole('button', { name: 'Masuk' }).click();
     await q.getByRole('link', { name: 'Buat nomor' }).click(); await q.locator('.baru li').first().waitFor(); await foto('hp3-kode', q);
     await q.locator('.kode button', { hasText: '090' }).click(); await foto('hp4-perjadin', q);
-    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'buku', 'akun', 'atur', 'cek=2026.850.x']) {
+    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'buku', 'atur', 'atur=kode', 'atur=buku', 'atur=disposisi', 'atur=libur', 'atur=catatan', 'cek=2026.850.x']) {
       await q.setViewportSize({ width: lebar, height: 740 }); await q.evaluate(x => { location.hash = x; }, hal); await q.waitForTimeout(150);
       assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hal} melebar di ${lebar}`);
     }
@@ -133,10 +133,10 @@ const folder = process.argv[2] || '.';
     const qr = await p.evaluate(async () => tautCek(2026, (await minta('buku.isi', { tahun: 2026, kode: '850' })).bagian[0]));
     await p.evaluate(x => { location.href = x; }, qr); await p.getByText('Cetakan ini asli').waitFor();
     await p.evaluate(x => { location.href = x + 'x'; }, qr); await p.getByText('Tidak cocok dengan data').waitFor();
-    await q.evaluate(() => { location.hash = 'atur'; }); await q.getByRole('heading', { name: 'Pengaturan' }).waitFor(); await foto('hp5-atur', q); await q.getByRole('button', { name: 'Atur di kalender' }).click(); await foto('hp6-kalender', q);
+    await q.evaluate(() => { location.hash = 'atur'; }); await q.getByRole('heading', { name: 'Pengaturan' }).waitFor(); await foto('hp5-atur', q); await q.getByRole('link', { name: 'Hari libur' }).click(); await q.getByRole('button', { name: 'Atur di kalender' }).click(); await foto('hp6-kalender', q);
     // Pelepasan berkas: jawaban server ditiru karena tahun contoh belum cukup lama.
     await p.evaluate(() => { const asli = minta; window.minta = (k, d, b) => k === 'berkas.ringkas' ? Promise.resolve({ terpakai: 9e9, batas: 16106127360, tahun: [{ tahun: 2025, ada: 1234, dilepas: 0, boleh: true, folder: [['Surat keluar', 'https://drive.google.com/drive/folders/x'], ['Surat masuk', 'https://drive.google.com/drive/folders/y']] }] })
-      : k === 'berkas.lepas' ? (window.dilepas = d, Promise.resolve({})) : asli(k, d, b); location.hash = 'atur'; });
+      : k === 'berkas.lepas' ? (window.dilepas = d, Promise.resolve({})) : asli(k, d, b); location.hash = 'atur=buku'; });
     await p.getByRole('button', { name: 'Unduh dan lepas' }).click(); await foto('13-lepas'); await p.getByLabel('Salinan berkas').check(); await p.getByLabel('Ketik 2025').fill('2025'); await p.getByRole('button', { name: 'Lepas berkas' }).click();
     await p.waitForFunction(() => window.dilepas); assert.deepEqual(await p.evaluate(() => window.dilepas), { tahun: 2025, ketik: '2025', tersimpan: true });
     assert.deepEqual(galat, []);
