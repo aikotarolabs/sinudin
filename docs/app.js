@@ -205,6 +205,8 @@ const HALAMAN = {
   buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas', 'fo'], isi: halamanBuat },
   surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanSurat },
   masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanAgenda },
+  buku: { judul: 'Buku rekap', i: 'book-open-text', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanBuku },
+  cek: { judul: 'Cek keaslian', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanCek, tersembunyi: true },
   akun: { judul: 'Akun', i: 'users', peran: ['admin'], isi: halamanAkun },
   atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin'], isi: halamanAtur }
 };
@@ -222,13 +224,15 @@ let rangkaPernah = false;
 function tampil() {
   if (!D || D.pengguna.gantiSandi) return;
   const boleh = Object.entries(HALAMAN).filter(([, x]) => x.peran.includes(D.pengguna.peran));
-  const kini = boleh.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : boleh[0][0];
+  // QR pada cetakan membuka #cek=tahun.kode.tanda
+  const tuju = location.hash.slice(1).split('=')[0];
+  const kini = boleh.some(([k]) => k === tuju) ? tuju : boleh[0][0];
   const main = h('main', { tabindex: '-1' });
   const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'rangka' },
     h('header', { class: 'sisi' },
       h('div', { class: 'merek' }, h('img', { src: 'logo.png', alt: '' }), 'SINUDIN'),
-      h('nav', { class: 'menu', 'aria-label': 'Menu utama' }, boleh.map(([k, x]) =>
+      h('nav', { class: 'menu', 'aria-label': 'Menu utama' }, boleh.filter(([, x]) => !x.tersembunyi).map(([k, x]) =>
         h('a', { href: '#' + k, 'aria-current': k === kini && 'page' }, k === kini && h('span', { class: 'penanda' }), ikon(x.i, k === kini), h('span', {}, x.judul)))),
       songket,
       h('div', { class: 'saya' },
@@ -541,9 +545,9 @@ function rincianAgenda(b, segarkan) {
     const t = e.currentTarget;
     t.disabled = true;
     try {
-      const { isi } = await minta('agenda.berkas', kunci);
-      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(isi), c => c.charCodeAt(0))], { type: 'application/pdf' }));
-      const nama = `Surat masuk ${b.agenda} - ${b.tahun}.pdf`;
+      const { isi, jenis } = await minta('agenda.berkas', kunci);
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(isi), c => c.charCodeAt(0))], { type: jenis || 'application/pdf' }));
+      const nama = `Surat masuk ${b.agenda} - ${b.tahun}${/^image\//.test(jenis) ? '' : '.pdf'}`;
       t.replaceWith(h('a', { class: 'tombol utama', href: url, target: '_blank', rel: 'noopener' }, ikon('file-pdf'), 'Buka PDF'),
         h('a', { class: 'tombol', href: url, download: nama }, ikon('download-simple'), 'Unduh'));
     } catch (err) { t.disabled = false; kabari(err.message); }
@@ -717,6 +721,10 @@ function halamanAtur(main) {
     isian('Jabatan atau nama', input('nama', { value: n || '', maxlength: 100, autocomplete: 'off' }), n && 'Surat yang sudah didisposisikan tetap memakai nama lama.'), n ? 'Simpan' : 'Tambah',
     f => n ? simpan('penerima.ubah', { nama: n, baru: f.nama }, 'Penerima disimpan') : simpan('penerima.tambah', f, 'Penerima ditambahkan')));
 
+  const formKop = () => bukaDialog('Ubah kop surat', formulir(isian('Isi kop', h('textarea', { name: 'kop', required: true, rows: 6 }, D.kop.join('\n')),
+    'Satu baris per baris kop, paling banyak 6. Baris pertama nama pemerintah daerah, baris kedua nama dinas.'), 'Simpan',
+    f => simpan('kop.simpan', { baris: f.kop.split('\n') }, 'Kop surat disimpan')));
+
   const kini = Number(D.hariIni.slice(0, 4));
   const log = h('div', { class: 'lembar' }, kerangka(4));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan')),
@@ -735,6 +743,7 @@ function halamanAtur(main) {
       D.penerima.length ? tabel(['Jabatan atau nama', ''], D.penerima.map(n => h('tr', {}, h('td', {}, n),
         h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => formPenerima(n)), tombol('Hapus', () => langsung('penerima.hapus', { nama: n }, 'Penerima dihapus'), { gaya: 'bahaya' }))))))
         : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada penerima.'))),
+    bagian('Kop surat buku rekap', tombol('Ubah kop', formKop, { i: 'pencil-simple' }), h('div', { class: 'lembar kop-contoh' }, kopSurat())),
     bagian('Hari libur dan cuti bersama', tombol('Atur di kalender', () => kalenderLibur(simpan), { i: 'calendar-dots' }),
       h('p', { class: 'redup kecil' }, 'Tanggal di sini tidak dihitung sebagai hari cuti. Minggu tidak pernah dihitung. Sabtu dihitung hanya untuk Pendidik dan Tenaga Kependidikan.'), h('br'),
       D.libur.length ? tabel(['Tanggal', 'Keterangan', ''], [...D.libur].sort((a, b) => b.tanggal.localeCompare(a.tanggal)).map(l => h('tr', {},

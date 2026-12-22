@@ -960,7 +960,7 @@ function dikunciPada(t) {
   return Utilities.formatDate(new Date(waktu), ZONA, 'yyyy-MM-dd HH:mm:ss');
 }
 
-function rekap(t, hanyaKode) {
+function rekap(t, hanyaKode, ringkas) {
   if (daftarTahun().indexOf(t) < 0) throw galat('Buku tahun ini tidak ada.');
   var terkunci = !tahunTerbuka(t);
   var libur = petaLibur();
@@ -973,14 +973,18 @@ function rekap(t, hanyaKode) {
     var baris = perKode[k.kode].sort(function (a, b) { return a.urut - b.urut; }).map(function (r) {
       return [r.nomor, r.tanggal, r.pihak, r.penugas, r.perihal, r.tujuan, r.mulai, r.selesai, lamaHari(r, k.jenis, libur, t), r.status];
     });
+    var o = { kode: k.kode, nama: k.nama, jenis: k.kode === '800NT' ? 'tugas' : k.jenis, jumlah: baris.length,
+      pertama: baris[0][0], terakhir: baris[baris.length - 1][0], baris: [], tanda: '' };
+    if (ringkas) return o;
+    o.baris = baris;
     // Tanda dihitung dari isi, jadi QR lama tidak cocok lagi bila data berubah setelah dicetak.
-    return { kode: k.kode, nama: k.nama, jenis: k.kode === '800NT' ? 'tugas' : k.jenis, baris: baris,
-      tanda: terkunci ? tandaTangan('rekap:' + encodeURIComponent(JSON.stringify([t, k.kode, baris]))).slice(0, 20) : '' };
+    if (terkunci) o.tanda = tandaTangan('rekap:' + encodeURIComponent(JSON.stringify([t, k.kode, baris]))).slice(0, 20);
+    return o;
   }).sort(function (a, b) { return a.kode < b.kode ? -1 : 1; });
   return { tahun: t, terkunci: terkunci, dikunci: terkunci ? dikunciPada(t) : '', bagian: bagian };
 }
 
-function bukuIsi(p) { return rekap(Number(p.tahun), String(p.kode || '')); }
+function bukuIsi(p) { return rekap(Number(p.tahun), String(p.kode || ''), p.ringkas === true); }
 
 function bukuCek(p) {
   var hasil = rekap(Number(p.tahun), String(p.kode || '-'));
