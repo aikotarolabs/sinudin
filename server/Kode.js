@@ -43,6 +43,8 @@ var MAKS_BERKAS = 1048576;
 var MAKS_BERKAS_SK = 100 * 1048576;
 var POTONGAN = 2 * 1048576; // berkas besar dikirim dan diambil per potongan, wajib kelipatan 256 KB
 var SEMUA = ['admin', 'petugas', 'fo', 'tamu'];
+// Super admin boleh menjalankan semua aksi dan mengoreksi buku terkunci. Hanya ia yang mengelola akun admin.
+var PERAN_TINGGI = ['admin', 'super'];
 
 // Setiap aksi wajib menyebut perannya. Aksi tanpa peran dapat dipanggil tanpa login.
 var AKSI = {
@@ -54,8 +56,8 @@ var AKSI = {
   'surat.daftar': { peran: SEMUA, jalan: suratDaftar },
   'surat.buat': { peran: ['admin', 'petugas', 'fo'], jalan: suratBuat },
   'surat.kelompok': { peran: ['admin', 'petugas', 'fo'], jalan: suratKelompok },
-  'surat.ubah': { peran: ['admin'], jalan: suratUbah },
-  'surat.status': { peran: ['admin'], jalan: suratStatus },
+  'surat.ubah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUbah },
+  'surat.status': { peran: ['admin', 'petugas', 'fo'], jalan: suratStatus },
   'surat.unggah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggah },
   'surat.unggahBesar': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggahBesar },
   'surat.berkas': { peran: SEMUA, jalan: suratBerkas },
@@ -65,7 +67,7 @@ var AKSI = {
   'agenda.ubah': { peran: ['admin', 'fo'], jalan: agendaUbah },
   'agenda.disposisi': { peran: ['admin', 'fo'], jalan: agendaDisposisi },
   'agenda.unggah': { peran: ['admin', 'fo'], jalan: agendaUnggah },
-  'agenda.status': { peran: ['admin'], jalan: agendaStatus },
+  'agenda.status': { peran: ['admin', 'fo'], jalan: agendaStatus },
   'akun.daftar': { peran: ['admin'], jalan: akunDaftar },
   'akun.buat': { peran: ['admin'], jalan: akunBuat },
   'akun.ubah': { peran: ['admin'], jalan: akunUbah },
@@ -99,7 +101,7 @@ function doPost(e) {
     var pengguna = null;
     if (aksi.peran) {
       pengguna = periksaSesi(p.token);
-      if (aksi.peran.indexOf(pengguna.peran) < 0) throw galat('Akun Anda tidak punya hak untuk tindakan ini.', 'HAK');
+      if (pengguna.peran !== 'super' && aksi.peran.indexOf(pengguna.peran) < 0) throw galat('Akun Anda tidak punya hak untuk tindakan ini.', 'HAK');
       if (pengguna.ganti_sandi === 'ya' && !aksi.saatWajibGanti && p.aksi !== 'awal') {
         throw galat('Ganti password dulu sebelum melanjutkan.', 'GANTI_SANDI');
       }
@@ -240,7 +242,18 @@ function siapkan() {
   }
   var ada = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'tugasHarian'; });
   if (!ada) ScriptApp.newTrigger('tugasHarian').timeBased().everyDays(1).atHour(0).create();
-  if (baca(tabAkun(), KOLOM.akun).length === 0) {
+  // Pemasangan dari sebelum ada super admin: akun pertama adalah pemilik aplikasi.
+  var akun = baca(tabAkun(), KOLOM.akun);
+  if (akun.length && !akun.some(function (a) { return a.peran === 'super'; })) {
+    if (akun[0].peran !== 'admin' || akun[0].aktif !== 'ya') throw new Error('Akun pertama bukan admin aktif. Isi peran "super" pada satu akun di tab Akun.');
+    denganKunci(function () {
+      akun[0].peran = 'super';
+      tulis(tabAkun(), KOLOM.akun, akun[0], akun[0]._baris);
+      catat('sistem', 'Ubah akun', akun[0].username + ': super, aktif');
+    });
+    console.log('Super admin: ' + akun[0].username);
+  }
+  if (akun.length === 0) {
     if (!p.getProperty('KODE_PASANG')) {
       p.setProperty('KODE_PASANG', Utilities.getUuid().replace(/-/g, '').slice(0, 12).toUpperCase());
     }
@@ -248,6 +261,7 @@ function siapkan() {
   } else {
     console.log('SINUDIN sudah siap.');
   }
+  rapikanDrive();
 }
 
 function statusAplikasi() {
@@ -259,7 +273,7 @@ function pasangAdmin(p) {
     var kode = prop().getProperty('KODE_PASANG');
     if (!kode || baca(tabAkun(), KOLOM.akun).length) throw galat('Akun admin pertama sudah dibuat.');
     if (!samaPersis(String(p.kode || '').trim().toUpperCase(), kode)) throw galat('Kode pemasangan salah.');
-    var a = akunBaru(p, 'admin', 'tidak');
+    var a = akunBaru(p, 'super', 'tidak');
     tambah(tabAkun(), KOLOM.akun, a);
     prop().deleteProperty('KODE_PASANG');
     catat(a.username, 'Pasang', 'Akun admin pertama dibuat');
@@ -555,9 +569,40 @@ function suratKelompok(p) {
   return { kelompok: '' };
 }
 
-function cariSurat(p, untukBerkas) {
+// Mengembalikan alasan koreksi, atau teks kosong bila bukunya masih terbuka.
+function wajibBolehKoreksi(c, p, u, hanyaMilik) {
+  if (u.peran === 'super' && !tahunTerbuka(c.t)) return teks(p.alasan, 'Alasan koreksi', 300, true);
+  wajibTerbuka(c.t);
+  if (hanyaMilik && PERAN_TINGGI.indexOf(u.peran) < 0 && c.r.dibuat_oleh !== u.username) {
+    throw galat('Anda hanya dapat mengoreksi surat yang Anda buat sendiri. Hubungi admin.', 'HAK');
+  }
+  return '';
+}
+
+function wajibBolehStatus(status, r, u) {
+  if (status === r.status) throw galat('Surat ini sudah berstatus ' + status + '.');
+  if (status === 'Aktif' && PERAN_TINGGI.indexOf(u.peran) < 0) throw galat('Surat batal hanya dapat dipulihkan admin.', 'HAK');
+}
+
+function terapkan(r, baru) {
+  return Object.keys(baru).filter(function (k) { return baru[k] !== r[k]; }).map(function (k) {
+    var teksnya = k + ': "' + r[k] + '" menjadi "' + baru[k] + '"';
+    r[k] = baru[k];
+    return teksnya;
+  });
+}
+
+// Riwayat dari Sheet lama tidak selalu lengkap: hanya isian yang dikirim yang diganti, tanggal kosong berarti tetap.
+function isianRiwayat(p, r) {
+  var o = {};
+  ['pihak', 'penugas', 'perihal', 'tujuan'].forEach(function (k) { if (p[k] !== undefined) o[k] = teks(p[k], 'Isian ' + k, 2000, !!r[k]); });
+  ['tanggal', 'mulai', 'selesai'].forEach(function (k) { if (p[k] && p[k] !== r[k]) o[k] = tanggal(p[k], 'Tanggal'); });
+  if ((o.mulai || o.selesai) && (o.selesai || r.selesai) < (o.mulai || r.mulai)) throw galat('Tanggal selesai lebih awal dari tanggal mulai.');
+  return o;
+}
+
+function cariSurat(p) {
   var t = Number(p.tahun);
-  if (!untukBerkas) wajibTerbuka(t);
   var s = tab(namaTab(t), KOLOM.surat);
   var r = baca(s, KOLOM.surat).filter(function (x) { return x.kunci === p.kunci; })[0];
   if (!r) throw galat('Surat tidak ditemukan.');
@@ -567,16 +612,14 @@ function cariSurat(p, untukBerkas) {
 function suratUbah(p, u) {
   return denganKunci(function () {
     var c = cariSurat(p);
-    var baru = isianSurat(p, cariKode(c.r.kode).jenis);
-    if (Number(baru.tanggal.slice(0, 4)) !== c.t) throw galat('Tanggal surat harus tetap di tahun ' + c.t + '.');
-    var beda = Object.keys(baru).filter(function (k) { return baru[k] !== c.r[k]; }).map(function (k) {
-      var teksnya = k + ': "' + c.r[k] + '" menjadi "' + baru[k] + '"';
-      c.r[k] = baru[k];
-      return teksnya;
-    });
+    var alasan = wajibBolehKoreksi(c, p, u, true);
+    var riwayat = c.t < TAHUN_MULAI && !masaUji(c.t);
+    var baru = riwayat ? isianRiwayat(p, c.r) : isianSurat(p, cariKode(c.r.kode).jenis);
+    if (baru.tanggal && Number(baru.tanggal.slice(0, 4)) !== c.t) throw galat('Tanggal surat harus tetap di tahun ' + c.t + '.');
+    var beda = terapkan(c.r, baru);
     if (!beda.length) return {};
     simpanSurat(c, u);
-    catat(u.username, 'Ubah ' + c.r.nomor, beda.join('; '));
+    catat(u.username, 'Ubah ' + c.r.nomor, beda.concat(alasan ? 'alasan: ' + alasan : []).join('; '));
     return {};
   });
 }
@@ -586,6 +629,8 @@ function suratStatus(p, u) {
   var alasan = teks(p.alasan, 'Alasan', 300, true);
   return denganKunci(function () {
     var c = cariSurat(p);
+    wajibBolehKoreksi(c, p, u, true);
+    wajibBolehStatus(status, c.r, u);
     c.r.status = status;
     c.r.alasan = status === 'Batal' ? alasan : '';
     simpanSurat(c, u);
@@ -690,16 +735,12 @@ function agendaUbah(p, u) {
   var baru = isianAgenda(p);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    wajibTerbuka(c.t);
+    var alasan = wajibBolehKoreksi(c, p, u);
     if (Number(baru.diterima.slice(0, 4)) !== c.t) throw galat('Tanggal diterima harus tetap di tahun ' + c.t + '.');
-    var beda = Object.keys(baru).filter(function (k) { return baru[k] !== c.r[k]; }).map(function (k) {
-      var teksnya = k + ': "' + c.r[k] + '" menjadi "' + baru[k] + '"';
-      c.r[k] = baru[k];
-      return teksnya;
-    });
+    var beda = terapkan(c.r, baru);
     if (!beda.length) return {};
     simpanAgenda(c, u);
-    catat(u.username, 'Ubah surat masuk ' + c.r.agenda, beda.join('; '));
+    catat(u.username, 'Ubah surat masuk ' + c.r.agenda, beda.concat(alasan ? 'alasan: ' + alasan : []).join('; '));
     return {};
   });
 }
@@ -708,12 +749,12 @@ function agendaDisposisi(p, u) {
   var disposisi = isianDisposisi(p.disposisi);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    wajibBolehMenyusul(c.t);
+    var alasan = c.t === tahunKini() - 1 ? '' : wajibBolehKoreksi(c, p, u);
     if (disposisi === c.r.disposisi) return {};
     var lama = c.r.disposisi;
     c.r.disposisi = disposisi;
     simpanAgenda(c, u);
-    catat(u.username, 'Disposisi surat masuk ' + c.r.agenda, (lama ? '"' + lama + '" menjadi ' : '') + '"' + disposisi + '"');
+    catat(u.username, 'Disposisi surat masuk ' + c.r.agenda, (lama ? '"' + lama + '" menjadi ' : '') + '"' + disposisi + '"' + (alasan ? '; alasan: ' + alasan : ''));
     return {};
   });
 }
@@ -723,7 +764,8 @@ function agendaStatus(p, u) {
   var alasan = teks(p.alasan, 'Alasan', 300, true);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    wajibTerbuka(c.t);
+    wajibBolehKoreksi(c, p, u);
+    wajibBolehStatus(status, c.r, u);
     c.r.status = status;
     c.r.alasan = status === 'Batal' ? alasan : '';
     simpanAgenda(c, u);
@@ -745,7 +787,22 @@ function folderAnak(kunci, nama, induk) {
   return f;
 }
 
-function folderInduk() { return folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat'); }
+function folderAplikasi() { return folderAnak('FOLDER_APLIKASI', 'SINUDIN WEB APP'); }
+function folderInduk() { return folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat', folderAplikasi()); }
+
+// Hanya berkas buatan aplikasi ini yang dipindahkan. ID-nya tetap, jadi tautan dan data tidak berubah.
+function rapikanDrive() {
+  var p = prop();
+  var f = folderAplikasi();
+  var pindah = function (benda) {
+    try { benda().moveTo(f); } catch (err) { console.error('Tidak dapat dipindahkan ke folder aplikasi: ' + err); }
+  };
+  [p.getProperty('SHEET_ID'), ScriptApp.getScriptId()].concat(JSON.parse(p.getProperty('DAFTAR_CADANGAN') || '[]')).forEach(function (id) {
+    pindah(function () { return DriveApp.getFileById(id); });
+  });
+  if (p.getProperty('FOLDER_BERKAS')) pindah(folderInduk);
+  console.log('Folder aplikasi: ' + f.getUrl());
+}
 function folderMasuk(t) { return folderAnak('FOLDER_MASUK_' + t, 'Surat masuk ' + t, folderInduk()); }
 function folderKeluar(t, kode) {
   return folderAnak('FOLDER_KELUAR_' + t + '_' + kode, kode, folderAnak('FOLDER_KELUAR_' + t, 'Surat keluar ' + t, folderInduk()));
@@ -801,10 +858,10 @@ function agendaUnggah(p, u) {
 }
 
 function agendaBerkas(p) { return kirimBerkas(cariAgenda(p).r, p); }
-function suratBerkas(p) { return kirimBerkas(cariSurat(p, true).r, p); }
+function suratBerkas(p) { return kirimBerkas(cariSurat(p).r, p); }
 
 function suratUntukBerkas(p) {
-  var c = cariSurat(p, true);
+  var c = cariSurat(p);
   wajibBolehMenyusul(c.t);
   if (c.r.status === 'Batal') throw galat('Surat ini sudah dibatalkan.');
   return c;
@@ -968,7 +1025,7 @@ function akunDaftar() {
 }
 
 function akunBuat(p, u) {
-  var a = akunBaru(p, pilihan(p.peran, SEMUA, 'peran'), 'ya');
+  var a = akunBaru(p, peranBoleh(p.peran, u), 'ya');
   return denganKunci(function () {
     if (cariAkun(a.username)) throw galat('Username ' + a.username + ' sudah dipakai.');
     tambah(tabAkun(), KOLOM.akun, a);
@@ -977,10 +1034,17 @@ function akunBuat(p, u) {
   });
 }
 
+function peranBoleh(peran, u) {
+  pilihan(peran, SEMUA.concat('super'), 'peran');
+  if (PERAN_TINGGI.indexOf(peran) >= 0 && u.peran !== 'super') throw galat('Akun admin hanya dapat diatur super admin.', 'HAK');
+  return peran;
+}
+
 function akunLain(p, u) {
   if (p.username === u.username) throw galat('Akun sendiri tidak dapat diubah dari sini.');
   var a = cariAkun(p.username);
   if (!a) throw galat('Akun tidak ditemukan.');
+  peranBoleh(a.peran, u);
   return a;
 }
 
@@ -988,7 +1052,7 @@ function akunUbah(p, u) {
   return denganKunci(function () {
     var a = akunLain(p, u);
     a.nama = teks(p.nama, 'Nama', 100, true);
-    a.peran = pilihan(p.peran, SEMUA, 'peran');
+    a.peran = peranBoleh(p.peran, u);
     a.aktif = pilihan(p.aktif, ['ya', 'tidak'], 'status akun');
     a.berakhir = a.peran === 'tamu' ? tanggal(p.berakhir, 'Tanggal berakhir') : '';
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
@@ -1324,5 +1388,5 @@ function tugasHarian() {
 
 function cadangkan(nama) {
   SpreadsheetApp.flush();
-  return DriveApp.getFileById(prop().getProperty('SHEET_ID')).makeCopy(nama).getId();
+  return DriveApp.getFileById(prop().getProperty('SHEET_ID')).makeCopy(nama, folderAplikasi()).getId();
 }

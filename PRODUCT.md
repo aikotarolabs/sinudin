@@ -1,6 +1,6 @@
 # SINUDIN
 
-Aplikasi penomoran surat Dinas Pendidikan Kabupaten Solok Selatan. Petugas meminta nomor surat, admin mengelola akun dan koreksi, staf front office sama seperti petugas dan juga mencatat surat masuk beserta scan dan disposisi akhirnya, tamu pemeriksa hanya melihat.
+Aplikasi penomoran surat Dinas Pendidikan Kabupaten Solok Selatan. Petugas meminta nomor surat serta mengoreksi dan membatalkan surat buatannya sendiri. Staf front office sama seperti petugas, dan juga mencatat serta mengoreksi surat masuk beserta scan dan disposisi akhirnya. Admin mengoreksi semua surat di buku yang terbuka dan mengelola akun selain admin. Super admin mengoreksi semua buku, termasuk yang terkunci dengan alasan wajib, dan mengelola akun admin. Tamu pemeriksa hanya melihat. Nomor surat tidak pernah diubah atau dihapus.
 
 - **Pekerjaan utama:** pilih kode, isi data surat, terima nomor resmi. Sekitar 20 kali per hari kerja, dari komputer kantor di siang hari atau HP.
 - **Kebenaran produk:** nomor selalu urut dan tidak pernah kosong. Tidak ada klaim lain.

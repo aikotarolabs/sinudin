@@ -101,6 +101,13 @@ const folder = process.argv[2] || '.';
 
     await p.getByRole('link', { name: 'Surat masuk' }).click(); await p.locator('tbody tr').nth(1).waitFor(); await foto('9-surat-masuk');
 
+    // Super admin mengoreksi riwayat di buku terkunci, wajib beralasan.
+    await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByRole('heading', { name: 'Surat keluar' }).waitFor(); await p.getByLabel('Tahun', { exact: true }).selectOption('2026'); await p.getByLabel('Kode surat').selectOption('090'); await p.getByText('45 surat, halaman').waitFor();
+    await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ubah isi' }).click(); await p.getByText('sudah dikunci').waitFor(); await foto('13-koreksi-terkunci');
+    await p.getByLabel('Yang ditugaskan').fill('Pegawai Benar'); await p.getByLabel('Alasan').fill('Salah nama'); await p.getByRole('button', { name: 'Simpan perubahan' }).click(); await p.getByRole('cell', { name: 'Pegawai Benar' }).waitFor();
+    await p.getByLabel('Kode surat').selectOption(''); await p.getByLabel('Tahun', { exact: true }).selectOption('2027');
+
+
     const hp = await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
     const q = await hp.newPage(); q.on('pageerror', e => galat.push(e.message));
     await q.goto('http://localhost:8080'); await q.getByLabel('Username').fill('tamu'); await q.getByLabel('Password').fill(sandi); await q.waitForTimeout(1500); await foto('hp1-masuk', q);

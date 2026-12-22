@@ -12,7 +12,7 @@ Sistem Numerasi Naskah Dinas, Dinas Pendidikan Kabupaten Solok Selatan.
 2. Jalankan fungsi `siapkan` dan izinkan aksesnya. Kode pemasangan tertulis di log eksekusi.
 3. Deploy sebagai aplikasi web: dijalankan sebagai pemilik, dapat diakses siapa saja. Login tetap diperiksa di setiap permintaan.
 4. Isi alamat aplikasi web di `docs/config.js`.
-5. Aktifkan GitHub Pages dari folder `docs`, buka situsnya, lalu buat akun admin pertama dengan kode pemasangan.
+5. Aktifkan GitHub Pages dari folder `docs`, buka situsnya, lalu buat akun pertama (super admin) dengan kode pemasangan. Pada pemasangan lama, `siapkan` mengangkat akun pertama menjadi super admin.
 
 Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatnya tidak berubah. Jika tab atau folder baru ditambahkan di `siapkan`, jalankan lagi fungsinya; data yang ada tidak berubah.
 

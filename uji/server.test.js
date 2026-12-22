@@ -92,7 +92,7 @@ test('masa uji 2026 memakai buku dan nomor terpisah', () => {
   assert.equal(keadaan.buku.a.getSheetByName('Surat 2026'), null);
 });
 
-test('hak akses: tamu hanya melihat, petugas tidak mengubah, tanpa login ditolak', () => {
+test('hak akses: tamu hanya melihat, petugas tidak mengatur, tanpa login ditolak', () => {
   const { ya, tidak, admin, orang, konteks } = siap();
   const petugas = orang('petugas', 'petugas'), tamu = orang('tamu', 'tamu', { berakhir: '2027-03-05' });
   const f = umum();
@@ -165,6 +165,78 @@ test('koreksi tercatat, nomor tetap, isian tidak wajar ditolak', () => {
   tidak('surat.buat', umum({ pihak: ' ' }), admin, /harus diisi/);
 });
 
+test('koreksi surat keluar menurut kewenangan', () => {
+  const { ya, tidak, admin: atas, orang } = siap();
+  const adm = orang('kepala', 'admin'), budi = orang('budi', 'petugas'), fo = orang('depan', 'fo'), tamu = orang('tamu', 'tamu', { berakhir: '2027-12-31' });
+  const f = umum(), k = { tahun: 2027, kunci: f.kunci };
+  ya('surat.buat', f, budi);
+  ya('surat.ubah', { ...f, ...k, pihak: 'Kepala SDN 06' }, budi);
+  tidak('surat.ubah', { ...f, ...k }, fo, /buat sendiri/); tidak('surat.status', { ...k, status: 'Batal', alasan: 'x' }, fo, /buat sendiri/);
+  tidak('surat.ubah', { ...f, ...k }, tamu, /hak/);
+  ya('surat.status', { ...k, status: 'Batal', alasan: 'Salah' }, budi);
+  tidak('surat.status', { ...k, status: 'Aktif', alasan: 'x' }, budi, /dipulihkan admin/);
+  ya('surat.status', { ...k, status: 'Aktif', alasan: 'Jadi' }, adm);
+  ya('surat.ubah', { ...f, ...k, pihak: 'Kepala SDN 07', nomor: 'X', urut: 9, dibuat_oleh: 'x' }, adm);
+  const r = ya('surat.daftar', { tahun: 2027 }, atas).baris[0];
+  assert.deepEqual([r.nomor, r.pihak, r.dibuat_oleh], ['420/01/DISDIK/2027', 'Kepala SDN 07', 'budi']);
+  assert.match(ya('log.daftar', {}, atas)[0].rincian, /"Kepala SDN 06" menjadi "Kepala SDN 07"/);
+});
+
+test('hanya super admin yang mengatur akun admin', () => {
+  const { ya, tidak, admin: atas, orang } = siap();
+  const adm = orang('kepala', 'admin'); orang('kepala2', 'admin'); orang('budi', 'petugas');
+  for (const peran of ['admin', 'super']) {
+    tidak('akun.buat', { username: 'baru', nama: 'B', peran, sandi: acak('s') }, adm, /super admin/);
+    tidak('akun.ubah', { username: 'budi', nama: 'B', peran, aktif: 'ya' }, adm, /super admin/);
+  }
+  for (const username of ['admin', 'kepala2']) {
+    tidak('akun.sandi', { username, sandi: acak('s') }, adm, /super admin/);
+    tidak('akun.ubah', { username, nama: 'B', peran: 'petugas', aktif: 'tidak' }, adm, /super admin/);
+  }
+  ya('akun.ubah', { username: 'budi', nama: 'Budi', peran: 'fo', aktif: 'ya' }, adm);
+  ya('akun.ubah', { username: 'kepala2', nama: 'K', peran: 'petugas', aktif: 'ya' }, atas);
+});
+
+test('siapkan mengangkat admin pertama dari pemasangan lama, satu kali saja', () => {
+  const { ya, admin, orang, keadaan, konteks } = siap();
+  orang('kepala', 'admin');
+  const isi = keadaan.buku.a.getSheetByName('Akun').isi;
+  isi[1][2] = 'admin';
+  assert.equal(ya('awal', {}, admin).pengguna.peran, 'admin');
+  konteks.siapkan(); konteks.siapkan();
+  assert.deepEqual(ya('akun.daftar', {}, admin).map(a => a.peran), ['super', 'admin']);
+});
+
+test('berkas aplikasi berkumpul di satu folder Drive, termasuk cadangan', () => {
+  const { keadaan, konteks } = siap();
+  keadaan.prop.FOLDER_BERKAS = 'berkas-lama';
+  konteks.siapkan(); konteks.tugasHarian();
+  const f = 'SINUDIN WEB APP';
+  assert.deepEqual({ ...keadaan.letak }, { a: f, skrip: f, 'berkas-lama': f, 'SINUDIN - Cadangan 2027-03-01': f });
+  assert.equal(keadaan.prop.FOLDER_BERKAS, 'berkas-lama');
+});
+
+test('buku terkunci: hanya super admin, alasan wajib, riwayat lama tidak kehilangan isian', () => {
+  const s = siap('2026-12-23T09:00:00'); lama(s); s.konteks.imporRiwayat();
+  const adm = s.orang('kepala', 'admin');
+  const baris = kode => s.ya('surat.daftar', { tahun: 2025, kode }, s.admin).baris;
+  const nt = baris('800NT')[0], k = { tahun: 2025, kunci: nt.kunci };
+  s.tidak('surat.ubah', { ...k, pihak: 'Andi', alasan: 'x' }, adm, /dikunci/);
+  s.tidak('surat.ubah', { ...k, pihak: 'Andi' }, s.admin, /Alasan koreksi/);
+  const tanda = s.ya('buku.isi', { tahun: 2025, kode: '800NT' }, s.admin).bagian[0].tanda;
+  s.ya('surat.ubah', { ...k, pihak: 'Andi', alasan: 'Salah nama' }, s.admin);
+  const b = baris('800NT')[0];
+  assert.deepEqual([b.pihak, b.penugas, b.tujuan, b.perihal, b.nomor, b.tanggal], ['Andi', nt.penugas, nt.tujuan, nt.perihal, nt.nomor, nt.tanggal]);
+  assert.match(s.ya('log.daftar', {}, s.admin)[0].rincian, /"Budi" menjadi "Andi"; alasan: Salah nama/);
+  assert.equal(s.ya('buku.cek', { tahun: 2025, kode: '800NT', tanda }, s.admin).sah, false);
+  const cacat = baris('420').find(x => x.tanggal === '31/13/2025'), c = { tahun: 2025, kunci: cacat.kunci, alasan: 'Salah tulis' };
+  s.ya('surat.ubah', { ...c, tanggal: '', perihal: 'Laporan akhir' }, s.admin);
+  assert.equal(baris('420').find(x => x.kunci === cacat.kunci).tanggal, '31/13/2025');
+  s.tidak('surat.ubah', { ...c, tanggal: '2024-12-31' }, s.admin, /tetap di tahun/);
+  s.ya('surat.ubah', { ...c, tanggal: '2025-12-31' }, s.admin);
+  s.tidak('surat.ubah', { tahun: 2025, kunci: baris('850')[0].kunci, selesai: '2025-01-01', alasan: 'x' }, s.admin, /lebih awal/);
+});
+
 test('surat batal tetap memegang nomornya', () => {
   const { ya, admin } = siap();
   const f = umum();
@@ -235,7 +307,7 @@ test('surat masuk: hak setiap peran', () => {
     assert.equal(ya('agenda.daftar', { tahun: 2027 }, t).jumlah, 1);
     for (const aksi of ['agenda.buat', 'agenda.ubah', 'agenda.disposisi', 'agenda.unggah', 'agenda.status']) tidak(aksi, { ...a, ...k }, t, /hak/);
   }
-  for (const aksi of ['surat.ubah', 'surat.status', 'agenda.status', 'penerima.tambah', 'akun.daftar']) tidak(aksi, {}, fo, /hak/);
+  for (const aksi of ['penerima.tambah', 'akun.daftar', 'tahun.buka']) tidak(aksi, {}, fo, /hak/);
   assert.equal(ya('surat.buat', umum(), fo).nomor, '420/01/DISDIK/2027');
   tidak('agenda.berkas', k, '', /masuk lagi/);
   ya('agenda.ubah', { ...a, ...k, asal: 'Setda' }, fo);
@@ -261,10 +333,12 @@ test('surat masuk: ganti tahun, disposisi menyusul, dan tanggal tidak wajar', ()
   assert.equal(ya('agenda.buat', masuk({ diterima: '2028-01-03', tanggal: '2027-12-30' }), a).agenda, '01');
   ya('agenda.disposisi', { ...k, disposisi: ['Sekdis'] }, a);
   ya('agenda.unggah', { ...k, isi: pdf('susulan') }, a);
-  tidak('agenda.ubah', { ...m, ...k }, a, /dikunci/);
+  tidak('agenda.ubah', { ...m, ...k }, a, /Alasan koreksi/);
   keadaan.sekarang = jam('2029-01-03T08:00:00');
   a = ya('masuk', { username: 'admin', sandi: acak('a') }).token;
-  tidak('agenda.disposisi', { ...k, disposisi: ['Kabid SD'] }, a, /dikunci/);
+  tidak('agenda.disposisi', { ...k, disposisi: ['Kabid SD'] }, a, /Alasan koreksi/);
+  ya('agenda.disposisi', { ...k, disposisi: ['Kabid SD'], alasan: 'Salah pilih' }, a);
+  assert.match(ya('log.daftar', {}, a)[0].rincian, /"Sekdis" menjadi "Kabid SD"; alasan: Salah pilih/);
 });
 
 const hariLama = t => new Date(t + 'T00:00:00+07:00');
@@ -291,7 +365,7 @@ test('impor riwayat: jumlah dan urutan sama, tahun salah tulis dibetulkan, data 
   assert.deepEqual([b['8501'].mulai, b['8501'].selesai, b['8501'].lama], ['2025-01-02', '2025-02-04', '']);
   assert.equal(b['800NT1'].penugas, 'Kepala Dinas');
   assert.deepEqual(s.ya('awal', {}, s.admin).tahun.map(t => [t.tahun, t.terkunci]), [[2026, false], [2025, true]]);
-  s.tidak('surat.ubah', { tahun: 2025, kunci: b['4201'].kunci }, s.admin, /dikunci|tidak/i);
+  s.tidak('surat.ubah', { tahun: 2025, kunci: b['4201'].kunci }, s.admin, /Alasan koreksi/);
 });
 
 test('impor berhenti tanpa menulis apa pun bila urutan meloncat', () => {
@@ -363,7 +437,7 @@ test('berkas surat keluar: unggah, ganti, ambil, dan penyaring', () => {
   tidak('surat.berkas', a, tamu, /belum diunggah/); tidak('surat.unggah', { ...a, isi: pdf('x') }, tamu, /hak/);
   tidak('surat.unggah', { ...a, isi: Buffer.from('<html>').toString('base64') }, petugas, /PDF/);
   ya('surat.unggah', { ...a, isi: pdf('satu') }, petugas); ya('surat.unggah', { ...a, isi: pdf('dua') }, petugas);
-  assert.deepEqual(Object.keys(keadaan.berkas).map(k => k.split('#')[0]), ['SINUDIN - Berkas Surat/Surat keluar 2027/420/420-01-DISDIK-2027.pdf']);
+  assert.deepEqual(Object.keys(keadaan.berkas).map(k => k.split('#')[0]), ['SINUDIN WEB APP/SINUDIN - Berkas Surat/Surat keluar 2027/420/420-01-DISDIK-2027.pdf']);
   assert.equal(ya('surat.berkas', a, tamu).isi, pdf('dua'));
   assert.deepEqual(ya('surat.daftar', { tahun: 2027 }, tamu).baris.map(x => x.berkas), ['', 'ya']);
   assert.deepEqual(ya('surat.daftar', { tahun: 2027, belum: 'berkas' }, tamu).baris.map(x => x.kunci), [b.kunci]);
