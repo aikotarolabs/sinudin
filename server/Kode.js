@@ -44,7 +44,7 @@ var MAKS_BERKAS = 1048576;
 var MAKS_BERKAS_SK = 100 * 1048576;
 var POTONGAN = 2 * 1048576; // berkas besar dikirim dan diambil per potongan, wajib kelipatan 256 KB
 var SEMUA = ['admin', 'petugas', 'fo', 'tamu'];
-// Super admin boleh menjalankan semua aksi dan mengoreksi buku terkunci. Hanya ia yang mengelola akun admin.
+// Super admin boleh menjalankan semua aksi. Hanya ia yang mengelola akun admin.
 var PERAN_TINGGI = ['admin', 'super'];
 
 // Setiap aksi wajib menyebut perannya. Aksi tanpa peran dapat dipanggil tanpa login.
@@ -602,14 +602,12 @@ function suratKelompok(p) {
   return { kelompok: '' };
 }
 
-// Mengembalikan alasan koreksi, atau teks kosong bila bukunya masih terbuka.
-function wajibBolehKoreksi(c, p, u, hanyaMilik) {
-  if (u.peran === 'super' && !tahunTerbuka(c.t)) return teks(p.alasan, 'Alasan koreksi', 300, true);
-  wajibTerbuka(c.t);
+// Hanya surat tahun berjalan yang dapat dikoreksi, oleh siapa pun dan walau bukunya sedang dibuka sementara.
+function wajibBolehKoreksi(c, u, hanyaMilik) {
+  if (c.t !== tahunKini()) throw galat('Hanya surat tahun berjalan yang dapat diubah. Buku ' + c.t + ' hanya dapat dilihat.', 'KUNCI');
   if (hanyaMilik && PERAN_TINGGI.indexOf(u.peran) < 0 && c.r.dibuat_oleh !== u.username) {
     throw galat('Anda hanya dapat mengoreksi surat yang Anda buat sendiri. Hubungi admin.', 'HAK');
   }
-  return '';
 }
 
 function wajibBolehStatus(status, r, u) {
@@ -625,15 +623,6 @@ function terapkan(r, baru) {
   });
 }
 
-// Riwayat dari Sheet lama tidak selalu lengkap: hanya isian yang dikirim yang diganti, tanggal kosong berarti tetap.
-function isianRiwayat(p, r) {
-  var o = {};
-  ['pihak', 'penugas', 'perihal', 'tujuan'].forEach(function (k) { if (p[k] !== undefined) o[k] = teks(p[k], 'Isian ' + k, 2000, !!r[k]); });
-  ['tanggal', 'mulai', 'selesai'].forEach(function (k) { if (p[k] && p[k] !== r[k]) o[k] = tanggal(p[k], 'Tanggal'); });
-  if ((o.mulai || o.selesai) && (o.selesai || r.selesai) < (o.mulai || r.mulai)) throw galat('Tanggal selesai lebih awal dari tanggal mulai.');
-  return o;
-}
-
 function cariSurat(p) {
   return cariBaris(p, false);
 }
@@ -641,14 +630,14 @@ function cariSurat(p) {
 function suratUbah(p, u) {
   return denganKunci(function () {
     var c = cariSurat(p);
-    var alasan = wajibBolehKoreksi(c, p, u, true);
-    var riwayat = c.t < TAHUN_MULAI && !masaUji(c.t);
-    var baru = riwayat ? isianRiwayat(p, c.r) : isianSurat(p, cariKode(c.r.kode).jenis);
+    wajibBolehKoreksi(c, u, true);
+    wajibFinal(c, false);
+    var baru = isianSurat(p, cariKode(c.r.kode).jenis);
     if (baru.tanggal && Number(baru.tanggal.slice(0, 4)) !== c.t) throw galat('Tanggal surat harus tetap di tahun ' + c.t + '.');
     var beda = terapkan(c.r, baru);
     if (!beda.length) return {};
     simpanSurat(c, u);
-    catat(u.username, 'Ubah ' + c.r.nomor, beda.concat(alasan ? 'alasan: ' + alasan : []).join('; '));
+    catat(u.username, 'Ubah ' + c.r.nomor, beda.join('; '));
     return {};
   });
 }
@@ -658,7 +647,7 @@ function suratStatus(p, u) {
   var alasan = teks(p.alasan, 'Alasan', 300, true);
   return denganKunci(function () {
     var c = cariSurat(p);
-    wajibBolehKoreksi(c, p, u, true);
+    wajibBolehKoreksi(c, u, true);
     wajibBolehStatus(status, c.r, u);
     c.r.status = status;
     c.r.alasan = status === 'Batal' ? alasan : '';
@@ -764,12 +753,12 @@ function agendaUbah(p, u) {
   var baru = isianAgenda(p);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    var alasan = wajibBolehKoreksi(c, p, u);
+    wajibBolehKoreksi(c, u);
     if (Number(baru.diterima.slice(0, 4)) !== c.t) throw galat('Tanggal diterima harus tetap di tahun ' + c.t + '.');
     var beda = terapkan(c.r, baru);
     if (!beda.length) return {};
     simpanAgenda(c, u);
-    catat(u.username, 'Ubah surat masuk ' + c.r.agenda, beda.concat(alasan ? 'alasan: ' + alasan : []).join('; '));
+    catat(u.username, 'Ubah surat masuk ' + c.r.agenda, beda.join('; '));
     return {};
   });
 }
@@ -778,12 +767,12 @@ function agendaDisposisi(p, u) {
   var disposisi = isianDisposisi(p.disposisi);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    var alasan = c.t === tahunKini() - 1 ? '' : wajibBolehKoreksi(c, p, u);
+    wajibBolehMenyusul(c.t);
     if (disposisi === c.r.disposisi) return {};
     var lama = c.r.disposisi;
     c.r.disposisi = disposisi;
     simpanAgenda(c, u);
-    catat(u.username, 'Disposisi surat masuk ' + c.r.agenda, (lama ? '"' + lama + '" menjadi ' : '') + '"' + disposisi + '"' + (alasan ? '; alasan: ' + alasan : ''));
+    catat(u.username, 'Disposisi surat masuk ' + c.r.agenda, (lama ? '"' + lama + '" menjadi ' : '') + '"' + disposisi + '"');
     return {};
   });
 }
@@ -793,7 +782,7 @@ function agendaStatus(p, u) {
   var alasan = teks(p.alasan, 'Alasan', 300, true);
   return denganKunci(function () {
     var c = cariAgenda(p);
-    wajibBolehKoreksi(c, p, u);
+    wajibBolehKoreksi(c, u);
     wajibBolehStatus(status, c.r, u);
     c.r.status = status;
     c.r.alasan = status === 'Batal' ? alasan : '';
