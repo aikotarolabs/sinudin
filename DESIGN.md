@@ -18,4 +18,4 @@
 - Kilau songket mengikuti kursor hanya di halaman masuk.
 - `prefers-reduced-motion` mematikan semua perpindahan. Tidak ada gerak yang menunda pekerjaan.
 
-**Halaman masuk:** ilustrasi `docs/gambar/masuk.webp` (Menara Songket dan Gunung Kerinci). Songket hanya di langit kiri atas dan memudar sebelum menara; di HP disembunyikan.
+**Halaman masuk:** ilustrasi `docs/gambar/masuk.webp` (Menara Songket dan Gunung Kerinci). Langit pada gambar transparan; songket 50% memenuhi langit di belakang gunung dan menara, hanya memudar di sekitar logo; di HP disembunyikan.

@@ -143,7 +143,7 @@ function halamanMasuk(judul, form, pesan) {
   const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'masuk' },
     h('div', { class: 'muka' },
-      h('div', { class: 'alam' }, h('img', { src: 'gambar/masuk.webp?2', alt: '' }), songket),
+      h('div', { class: 'alam' }, songket, h('img', { src: 'gambar/masuk.webp?3', alt: '' })),
       h('div', { class: 'lambang' }, h('img', { src: 'gambar/solsel.png', alt: 'Logo Kabupaten Solok Selatan' }), h('img', { src: 'gambar/sinudin.png', alt: 'Logo SINUDIN' })),
       h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'), h('small', {}, HAK_CIPTA))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
