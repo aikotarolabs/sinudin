@@ -19,7 +19,7 @@ Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatn
 ## Riwayat dan buku rekap
 
 - Alamat Sheet lama ditulis di berkas kedua proyek Apps Script, `Sumber.gs`, dan tidak disimpan di repo ini. Isinya `SUMBER = { 2025: { '420': ['id Sheet', 'nama tab'] } }` dan `SUMBER_MASUK = { 2026: ['id Sheet nomor urut', 'id Sheet arsip'] }`.
-- `imporRiwayat` menyalin tahun yang sudah selesai dan belum pernah diimpor. Bila satu nomor saja tidak berurutan, tahun itu tidak ditulis sama sekali. Fungsi ini juga berjalan setiap dini hari, jadi riwayat 2026 masuk sendiri pada 1 Januari 2027.
+- `imporRiwayat` menyalin tahun yang belum final. Tahun berjalan menjadi data sementara yang ditimpa setiap dini hari dan belum bisa dikoreksi di SINUDIN. Bila satu nomor saja tidak berurutan, tahun itu tidak ditulis sama sekali. Fungsi ini juga berjalan setiap dini hari, jadi riwayat 2026 difinalkan sendiri pada 1 Januari 2027.
 - `berkasLama` menyalin scan surat keluar dari sistem lama ke folder SINUDIN (`SUMBER_BERKAS = { 2026: { '420': 'id Sheet arsip' } }`) dan menautkannya ke nomor surat setelah riwayat tahunnya diimpor. Berjalan setiap dini hari dan melanjutkan sisanya sendiri.
 - `hapusUji` menghapus buku masa uji beserta berkasnya, setelah membuat cadangan.
 - Buku rekap dicetak dari menu Buku rekap. QR hanya terbit untuk buku yang terkunci, dan tidak cocok lagi bila data berubah setelah dicetak.

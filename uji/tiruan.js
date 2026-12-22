@@ -22,6 +22,7 @@ module.exports = function buatServer() {
       const s = this;
       const r = {
         setNumberFormat: () => r, setFontWeight: () => r,
+        clearContent() { s.isi.length = Math.min(s.isi.length, b - 1); return r; }, // hanya dipakai untuk baris di ujung bawah
         getValues: () => Array.from({ length: nb }, (_, i) => Array.from({ length: nk }, (_, j) => s.isi[b - 1 + i]?.[k - 1 + j] ?? '')),
         getDisplayValues: () => r.getValues().map(b => b.map(x => x instanceof Date ? `${x.getUTCDate()}/${x.getUTCMonth() + 1}/${x.getUTCFullYear()}` : String(x))),
         setValues(v) {
