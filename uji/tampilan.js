@@ -58,7 +58,7 @@ const folder = process.argv[2] || '.';
     const f = await (await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true, acceptDownloads: true })).newPage(); f.on('pageerror', e => galat.push(e.message));
     await f.goto('http://localhost:8080'); await f.getByLabel('Username').fill('depan'); await f.getByLabel('Password').fill(sandiFo); await f.getByRole('button', { name: 'Masuk' }).click();
     await f.getByLabel('Password lama').fill(sandiFo); await f.getByLabel('Password baru', { exact: false }).first().fill('depan-uji-22'); await f.getByLabel('Ulangi').fill('depan-uji-22'); await f.getByRole('button', { name: 'Simpan password' }).click();
-    await f.getByText('Belum ada surat').waitFor(); assert.equal(await f.getByRole('link').count(), 1);
+    await f.getByRole('link', { name: 'Surat masuk' }).click(); await f.getByText('Belum ada surat').waitFor(); assert.equal(await f.getByRole('link').count(), 3);
     const catat = async (nomor, asal, perihal) => { await f.getByLabel('Tanggal surat').fill('2027-01-04'); await f.getByLabel('Nomor surat').fill(nomor); await f.getByLabel('Asal surat').fill(asal); await f.getByLabel('Perihal').fill(perihal); };
     await f.getByRole('button', { name: 'Catat surat masuk' }).click(); await catat('000/12/SETDA/2027', 'Sekretariat Daerah', 'Undangan rapat koordinasi awal tahun');
     await foto('fo1-catat', f); await f.locator('dialog').evaluate(d => d.scrollTo(0, 9999)); await foto('fo2-disposisi', f);

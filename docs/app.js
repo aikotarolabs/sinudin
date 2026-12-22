@@ -199,8 +199,8 @@ function formGantiSandi() {
 /* ---------- Rangka ---------- */
 
 const HALAMAN = {
-  buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas'], isi: halamanBuat },
-  surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'tamu'], isi: halamanSurat },
+  buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas', 'fo'], isi: halamanBuat },
+  surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanSurat },
   masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanAgenda },
   akun: { judul: 'Akun', i: 'users', peran: ['admin'], isi: halamanAkun },
   atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin'], isi: halamanAtur }
@@ -419,7 +419,7 @@ function isianAgenda(s = {}) {
   return [
     h('div', { class: 'dua' }, isian('Tanggal diterima', input('diterima', { type: 'date', max: D.hariIni, value: s.diterima || D.hariIni })),
       isian('Tanggal surat', input('tanggal', { type: 'date', max: D.hariIni, value: s.tanggal || '' }))),
-    teks('Nomor surat', 'nomor', 150, 'Kosongkan jika surat tidak bernomor', false), teks('Asal surat', 'asal', 300),
+    teks('Nomor surat', 'nomor', 150, 'Ketik persis seperti di surat. Kosongkan jika tidak bernomor.', false), teks('Asal surat', 'asal', 300),
     isian('Perihal', h('textarea', { name: 'perihal', required: true, maxlength: 1000 }, s.perihal || ''))
   ];
 }
@@ -504,7 +504,7 @@ function formAgenda(segarkan) {
     let gagal = '';
     if (isi) await minta('agenda.unggah', { tahun: r.tahun, kunci, isi }).catch(err => { gagal = err.message; });
     segarkan();
-    bukaDialog('Surat masuk tercatat', h('div', { class: 'hasil polos' }, h('p', {}, 'Tulis nomor urut ini di lembar surat'), rodaNomor(r.agenda)),
+    bukaDialog('Surat masuk tercatat', h('div', { class: 'hasil polos' }, h('p', {}, 'Nomor urut catatan'), rodaNomor(r.agenda)),
       gagal && h('p', { class: 'galat', role: 'alert' }, `Surat sudah tercatat, tetapi scan belum terunggah. ${gagal} Unggah lagi dari daftar surat masuk.`),
       h('div', { class: 'deret' }, tombol('Catat surat lain', () => formAgenda(segarkan), { gaya: 'utama', i: 'plus' }), tombol('Selesai', () => dialog.close())));
   });

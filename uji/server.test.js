@@ -230,7 +230,8 @@ test('surat masuk: hak setiap peran', () => {
     assert.equal(ya('agenda.daftar', { tahun: 2027 }, t).jumlah, 1);
     for (const aksi of ['agenda.buat', 'agenda.ubah', 'agenda.disposisi', 'agenda.unggah', 'agenda.status']) tidak(aksi, { ...a, ...k }, t, /hak/);
   }
-  for (const aksi of ['surat.daftar', 'surat.buat', 'agenda.status', 'penerima.tambah', 'akun.daftar']) tidak(aksi, {}, fo, /hak/);
+  for (const aksi of ['surat.ubah', 'surat.status', 'agenda.status', 'penerima.tambah', 'akun.daftar']) tidak(aksi, {}, fo, /hak/);
+  assert.equal(ya('surat.buat', umum(), fo).nomor, '420/01/DISDIK/2027');
   tidak('agenda.berkas', k, '', /masuk lagi/);
   ya('agenda.ubah', { ...a, ...k, asal: 'Setda' }, fo);
   ya('agenda.status', { ...k, status: 'Batal', alasan: 'Salah alamat' }, admin);
