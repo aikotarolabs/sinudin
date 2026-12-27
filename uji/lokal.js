@@ -25,7 +25,7 @@ http.createServer((q, r) => {
     return;
   }
   if (q.url === '/config.js') { r.setHeader('content-type', 'text/javascript'); return r.end("window.SINUDIN_API='/api'"); }
-  const f = path.join(docs, q.url === '/' ? 'index.html' : path.normalize(q.url.split('?')[0]));
+  const f = path.join(docs, q.url.split('?')[0] === '/' ? 'index.html' : path.normalize(q.url.split('?')[0]));
   if (!f.startsWith(docs) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', tipe[path.extname(f)] || 'text/plain');
   r.end(fs.readFileSync(f));

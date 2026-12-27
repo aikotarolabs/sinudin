@@ -14,6 +14,7 @@ const folder = process.argv[2] || '.';
     await p.goto('http://localhost:8080');
     await p.getByLabel('Kode pemasangan').fill(kode); await p.getByLabel('Nama', { exact: true }).fill('Admin Uji');
     await p.getByLabel('Username').fill('admin'); await p.getByLabel('Password').fill('sandi-uji-1');
+    await p.getByLabel('Nama OPD').fill('Dinas Pendidikan'); await p.getByLabel('Singkatan di nomor surat').fill('DISDIK'); await p.getByLabel('Hari kerja').selectOption('ya');
     await p.waitForTimeout(1500); await foto('1-pasang');
     await p.getByRole('button', { name: 'Buat akun' }).click();
     await p.getByRole('heading', { name: 'Buat nomor surat' }).waitFor(); await p.getByText('Belum ada surat').waitFor(); await foto('2-kode');

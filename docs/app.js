@@ -4,7 +4,21 @@
 
 const $ = s => document.querySelector(s);
 const dialog = $('#dialog');
-let sesi = localStorage.getItem('sinudin') || '';
+// OPD dibaca dari tautan (?opd= atau QR #cek=tahun.kode.tanda.opd), lalu dari login terakhir. Kosong berarti Disdik.
+const DAFTAR_OPD = window.SINUDIN_OPD || {};
+function opdTautan() {
+  if (location.hash.startsWith('#cek=')) return location.hash.split('.')[3] || '';
+  return new URLSearchParams(location.search).get('opd');
+}
+const opdSah = o => Object.hasOwn(DAFTAR_OPD, o) ? o : '';
+const kunciSesi = () => opd ? 'sinudin-' + opd : 'sinudin';
+let opd = opdSah(opdTautan() ?? localStorage.getItem('sinudin-opd') ?? '');
+let sesi = localStorage.getItem(kunciSesi()) || '';
+function pilihOpd(baru) {
+  opd = baru;
+  localStorage.setItem('sinudin-opd', opd);
+  sesi = localStorage.getItem(kunciSesi()) || '';
+}
 let D = null; // data awal dari server
 let kabarWaktu;
 
@@ -35,9 +49,12 @@ const pilih = (name, daftar, nilai, lain) => {
 
 // Tanggal riwayat yang salah tulis di Sheet lama ditampilkan apa adanya.
 const tgl = (t, bulan = 'short') => t && !/^\d{4}-\d\d-\d\d/.test(t) ? t : t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
-const HAK_CIPTA = '\u00a9 2023\u20132027 Dinas Pendidikan Kabupaten Solok Selatan';
+// Sebelum login, situs yang dipakai banyak OPD tidak menyebut satu dinas.
+const namaOpd = () => D?.profil?.nama || (Object.keys(DAFTAR_OPD).length ? 'Pemerintah Daerah' : 'Dinas Pendidikan');
+const hakCipta = () => `\u00a9 2023\u20132027 ${namaOpd()} Kabupaten Solok Selatan`;
+const sabtuKerja = () => D.profil?.sabtu !== 'tidak';
 const PERAN = { super: 'Super admin', admin: 'Admin', petugas: 'Petugas', fo: 'Front office', tamu: 'Tamu pemeriksa' };
-const KELOMPOK = { Dinas: 'Dinas Pendidikan', PTK: 'Pendidik dan Tenaga Kependidikan' };
+const KELOMPOK = { get Dinas() { return namaOpd(); }, PTK: 'Pendidik dan Tenaga Kependidikan' };
 
 const tenang = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -88,7 +105,7 @@ async function minta(aksi, data, batas = 60000) {
   if (!window.SINUDIN_API) throw new Error('Alamat server belum diisi di config.js.');
   let r;
   try {
-    const jawab = await fetch(window.SINUDIN_API, {
+    const jawab = await fetch(DAFTAR_OPD[opd] || window.SINUDIN_API, {
       method: 'POST',
       body: JSON.stringify({ aksi, data, token: sesi }),
       signal: AbortSignal.timeout(batas)
@@ -138,6 +155,8 @@ function bukaDialog(judul, ...isi) {
   if (!dialog.open) dialog.showModal();
 }
 
+const HARI_KERJA = [['tidak', 'Senin sampai Jumat'], ['ya', 'Ada pegawai yang juga bekerja Sabtu']];
+
 /* ---------- Masuk ---------- */
 
 function halamanMasuk(judul, form, pesan) {
@@ -147,18 +166,18 @@ function halamanMasuk(judul, form, pesan) {
     h('div', { class: 'muka' },
       h('div', { class: 'alam' }, songket, h('img', { src: 'gambar/masuk.webp?3', alt: '' })),
       h('div', { class: 'lambang' }, h('img', { src: 'gambar/solsel.png', alt: 'Logo Kabupaten Solok Selatan' }), logo('Logo SINUDIN')),
-      h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), 'Dinas Pendidikan ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'), h('small', {}, HAK_CIPTA))),
+      h('div', { class: 'alas' }, h('h1', {}, 'SINUDIN'), h('p', {}, 'Sistem Numerasi Naskah Dinas', h('br'), namaOpd() + ' ', h('br', { class: 'hp' }), 'Kabupaten Solok Selatan'), h('small', {}, hakCipta()))),
     h('main', { class: 'badan' }, h('div', { class: 'formulir' }, h('h2', {}, judul), pesan && h('p', { class: 'redup' }, pesan), form))));
   tenun(songket, { sel: 8, kilau: true });
 }
 
 const sandiBaru = (label = 'Password', name = 'sandi') => isian(label, input(name, { type: 'password', autocomplete: 'new-password', minlength: 8 }), 'Minimal 8 karakter');
 
-function simpanSesi(token) { sesi = token; localStorage.setItem('sinudin', token); }
+function simpanSesi(token) { sesi = token; localStorage.setItem(kunciSesi(), token); }
 
 function keluar(pesan) {
   sesi = ''; D = null; pegawai = null;
-  localStorage.removeItem('sinudin');
+  localStorage.removeItem(kunciSesi());
   formMasuk(pesan);
 }
 
@@ -167,6 +186,11 @@ function formMasuk(pesan) {
     isian('Username', input('username', { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false' })),
     isian('Password', input('sandi', { type: 'password', autocomplete: 'current-password' }))
   ], 'Masuk', async f => {
+    const [nama, akhiran] = f.username.trim().toLowerCase().split('@');
+    if (akhiran !== undefined && !opdSah(akhiran)) throw new Error(`OPD "${akhiran}" tidak dikenal. Periksa akhiran username.`);
+    // Tanpa akhiran berarti Disdik, kecuali halaman dibuka lewat tautan OPD.
+    pilihOpd(akhiran ?? opdSah(opdTautan() ?? ''));
+    f.username = nama;
     simpanSesi((await minta('masuk', { username: f.username, sandi: await turunkan(f.username, f.sandi) })).token);
     await mulai();
   }), pesan);
@@ -175,6 +199,9 @@ function formMasuk(pesan) {
 function formPasang() {
   halamanMasuk('Buat akun admin pertama', formulir([
     isian('Kode pemasangan', input('kode', { autocomplete: 'off' }), 'Tertulis di log Apps Script setelah fungsi siapkan dijalankan'),
+    isian('Nama OPD', input('opd', { maxlength: 100, autocomplete: 'organization' }), 'Contoh: Dinas Kesehatan'),
+    isian('Singkatan di nomor surat', input('singkatan', { maxlength: 20, autocomplete: 'off' }), 'Contoh: DINKES'),
+    isian('Hari kerja', pilih('sabtu', HARI_KERJA)),
     isian('Nama', input('nama', { autocomplete: 'name' })),
     isian('Username', input('username', { autocomplete: 'username', autocapitalize: 'none', pattern: '[A-Za-z0-9._]{3,30}', title: '3 sampai 30 huruf, angka, titik, atau garis bawah' })),
     sandiBaru()
@@ -243,7 +270,7 @@ function tampil() {
         tombolIkon('key', 'Ganti password', () => bukaDialog('Ganti password', formGantiSandi())),
         tombolIkon('sign-out', 'Keluar', () => keluar()))),
     h('div', {},
-      main, h('footer', { class: 'hak' }, HAK_CIPTA))));
+      main, h('footer', { class: 'hak' }, hakCipta()))));
   if (!rangkaPernah) { rangkaPernah = true; tenun(songket, { sel: 5 }); } else tenun(songket, { sel: 5, diam: true });
   document.title = HALAMAN[kini].judul + ' - SINUDIN';
   HALAMAN[kini].isi(main);
@@ -267,10 +294,13 @@ function isianSurat(kode, s = {}) {
   if (kode.jenis === 'perjadin') return [surat, panjang('Yang ditugaskan', 'pihak'), panjang('Dalam rangka', 'perihal'), teks('Tempat tujuan', 'tujuan', 300),
     h('div', { class: 'dua' }, tanggal('Berangkat', 'mulai'), tanggal('Kembali', 'selesai'))];
   if (kode.jenis === 'cuti') {
+    const isianNip = k => [surat, isianPegawai(s, k, mulai.querySelector('input'))];
     const radio = (v, ket) => h('label', {}, h('input', { type: 'radio', name: 'kelompok', value: v, required: true, checked: s.kelompok === v }), h('span', {}, KELOMPOK[v], h('small', {}, ket)));
-    const kelompok = h('fieldset', {}, h('legend', {}, 'Kelompok pegawai'), h('div', { class: 'pilih' }, radio('Dinas', 'Senin sampai Jumat'), radio('PTK', 'Senin sampai Sabtu')));
+    const kelompok = sabtuKerja()
+      ? h('fieldset', {}, h('legend', {}, 'Kelompok pegawai'), h('div', { class: 'pilih' }, radio('Dinas', 'Senin sampai Jumat'), radio('PTK', 'Senin sampai Sabtu')))
+      : h('input', { type: 'hidden', name: 'kelompok', value: 'Dinas' });
     const mulai = tanggal('Mulai', 'mulai');
-    return [surat, isianPegawai(s, kelompok, mulai.querySelector('input')), kelompok,
+    return [...isianNip(kelompok), kelompok,
       isian('Jenis cuti', pilih('jenis_cuti', [['', 'Pilih jenis cuti'], ...D.jenisCuti.map(j => [j, j])], s.jenis_cuti || '', { required: true })),
       h('p', { class: 'redup kecil' }, 'Tahunan: paling lambat 7 hari sebelum mulai. Tahunan - Tidak Terencana: paling lambat hari pertama cuti.'),
       h('div', { class: 'dua' }, mulai, tanggal('Selesai', 'selesai'))];
@@ -411,7 +441,7 @@ function rincian(b, segarkan) {
   const label = { sk: ['', 'Tentang'], cuti: ['Nama pegawai', ''], perjadin: ['Yang ditugaskan', 'Dalam rangka'] }[b.jenis] || [b.penugas ? 'Yang ditugaskan' : 'Penerima', 'Perihal'];
   const data = [
     ['Kode', `${kode.kode} ${kode.nama}`], ['Tanggal', tgl(b.tanggal, 'long')], [label[0], b.pihak], ['NIP', b.nip], ['Yang menugaskan', b.penugas], [label[1], b.perihal],
-    ['Kelompok', KELOMPOK[b.kelompok]], ['Jenis cuti', b.jenis_cuti], ['Tujuan', b.tujuan],
+    ['Kelompok', sabtuKerja() ? KELOMPOK[b.kelompok] : ''], ['Jenis cuti', b.jenis_cuti], ['Tujuan', b.tujuan],
     ['Waktu', b.mulai && `${tgl(b.mulai, 'long')} sampai ${tgl(b.selesai, 'long')}`], ['Lama', b.lama !== '' && `${b.lama} hari`],
     ['Status', b.status === 'Batal' ? `Batal: ${b.alasan}` : b.status], ['Dibuat', dibuat(b)],
     ['Diubah', b.diubah_pada && `${tgl(b.diubah_pada)} oleh ${b.diubah_oleh}`], ['Nomor di Sheet lama', b.nomor_asli], ['Berkas', (b.berkas || bolehBerkas(b)) && KEADAAN_BERKAS[b.berkas]]
@@ -552,7 +582,7 @@ async function halamanAkun(main) {
 
   const serahkan = (username, sandi) => {
     bukaDialog('Serahkan data masuk ini', h('p', { class: 'redup' }, 'Password hanya tampil sekali. Pemilik akun membuat password sendiri saat pertama masuk.'),
-      h('dl', {}, h('dt', {}, 'Username'), h('dd', { class: 'nomor' }, username), h('dt', {}, 'Password'), h('dd', { class: 'nomor' }, sandi)),
+      h('dl', {}, h('dt', {}, 'Username'), h('dd', { class: 'nomor' }, opd ? `${username}@${opd}` : username), h('dt', {}, 'Password'), h('dd', { class: 'nomor' }, sandi)),
       tombol('Sudah dicatat', () => dialog.close(), { gaya: 'utama' }));
     muat();
   };
@@ -660,7 +690,7 @@ function kalenderLibur(simpan) {
 
 const JENIS = { umum: 'Umum: penerima dan perihal', sk: 'SK: tentang', cuti: 'Cuti: nama, tanggal, kelompok', perjadin: 'Perjalanan dinas: tugas, tujuan, tanggal' };
 
-const TAB_ATUR = [['akun', 'Akun', 'users'], ['pegawai', 'Data pegawai', 'users-three'], ['kode', 'Kode surat', 'hash'], ['buku', 'Buku dan berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise']];
+const TAB_ATUR = [['akun', 'Akun', 'users'], ['pegawai', 'Data pegawai', 'users-three'], ['kode', 'Kode surat', 'hash'], ['buku', 'Buku dan berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise'], ['profil', 'Profil OPD', 'buildings']];
 
 function halamanAtur(main) {
   const bagian = (judul, aksi, ...isi) => h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, judul), aksi), ...isi);
@@ -700,7 +730,7 @@ function halamanAtur(main) {
   const diminta = location.hash.split('=')[1];
   const pilihan = TAB_ATUR.some(([k]) => k === diminta) ? diminta : 'akun';
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan')),
-    h('nav', { class: 'tab', 'aria-label': 'Bagian pengaturan' }, TAB_ATUR.map(([k, nama, i]) => h('a', { href: '#atur=' + k, 'aria-current': k === pilihan && 'page' }, ikon(i, k === pilihan), nama))));
+    h('nav', { class: 'tab', 'aria-label': 'Bagian pengaturan' }, TAB_ATUR.filter(([k]) => k !== 'profil' || D.profil).map(([k, nama, i]) => h('a', { href: '#atur=' + k, 'aria-current': k === pilihan && 'page' }, ikon(i, k === pilihan), nama))));
   const aktif = main.querySelector('.tab [aria-current]');
   aktif.parentNode.scrollLeft = aktif.offsetLeft - aktif.parentNode.offsetLeft - 40;
 
@@ -730,6 +760,16 @@ function halamanAtur(main) {
         h('td', { class: 'tgl' }, tgl(l.tanggal, 'long')), h('td', {}, l.keterangan),
         h('td', {}, tombol('Hapus', () => langsung('libur.simpan', { hapus: [l.tanggal] }, 'Hari libur dihapus'), { gaya: 'bahaya' })))))
         : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada hari libur.')))),
+    profil: () => main.append(
+      bagian('Profil OPD', null, h('p', { class: 'redup kecil' }, 'Singkatan hanya berlaku untuk nomor yang dibuat sesudah disimpan.'), h('br'), formulir([
+        isian('Nama OPD', input('opd', { value: D.profil.nama, maxlength: 100 })),
+        isian('Singkatan di nomor surat', input('singkatan', { value: D.profil.singkatan, maxlength: 20 })),
+        isian('Hari kerja', pilih('sabtu', HARI_KERJA, D.profil.sabtu))
+      ], 'Simpan profil', f => simpan('profil.simpan', f, 'Profil disimpan'))),
+      bagian('Lanjutkan nomor lama', null, h('p', { class: 'redup kecil' }, `Untuk OPD yang pindah di tengah tahun: isi nomor urut terakhir yang sudah dipakai pada ${kini}. Hanya bisa sebelum kode itu punya nomor di SINUDIN.`), h('br'), formulir([
+        isian('Kode', pilih('kode', D.kode.filter(k => k.aktif === 'ya').map(k => [k.kode, `${k.kode} ${k.nama}${D.awal[k.kode] ? ` (lanjut dari ${D.awal[k.kode]})` : ''}`]))),
+        isian('Nomor urut terakhir', input('urut', { type: 'number', min: 0, max: 99999 }))
+      ], 'Simpan nomor', f => simpan('nomor.awal', f, 'Nomor awal disimpan')))),
     catatan: () => { main.append(bagian('Catatan perubahan', null, log)); muatLog(); }
   };
 

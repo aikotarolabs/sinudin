@@ -41,7 +41,7 @@ function gambarQr(isi) {
   svg.append(garis);
   return svg;
 }
-const tautCek = (t, b) => `${location.origin}${location.pathname}#cek=${t}.${b.kode}.${b.tanda}`;
+const tautCek = (t, b) => `${location.origin}${location.pathname}#cek=${t}.${b.kode}.${b.tanda}${opd && '.' + opd}`;
 
 function rekapKode(buku, b) {
   return h('section', { class: lanskap(b) && 'lanskap' }, kopSurat(),

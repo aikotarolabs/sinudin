@@ -16,6 +16,19 @@ Sistem Numerasi Naskah Dinas, Dinas Pendidikan Kabupaten Solok Selatan.
 
 Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatnya tidak berubah. Jika tab atau folder baru ditambahkan di `siapkan`, jalankan lagi fungsinya; data yang ada tidak berubah.
 
+## Memasang OPD baru
+
+Satu OPD, satu akun Google resmi, satu pasang server. Situsnya tetap satu.
+
+1. Masuk ke script.google.com dengan akun Google OPD itu. Buat proyek "SINUDIN", isi dengan `server/Kode.js` dan `server/appsscript.json`. Jangan pasang `Sumber.gs` (hanya milik Disdik).
+2. Jalankan `siapkan`, izinkan aksesnya, catat kode pemasangan di log.
+3. Deploy sebagai aplikasi web: dijalankan sebagai pemilik, dapat diakses siapa saja. Salin alamatnya.
+4. Di `docs/config.js`, tambahkan satu baris pada `SINUDIN_OPD`, misalnya `dinkes: 'https://script.google.com/macros/s/.../exec',` (akhiran huruf kecil, tidak boleh diganti setelah dipakai karena ikut tercetak di QR).
+5. Buka `https://sinudin.pages.dev/?opd=dinkes`, buat akun admin pertama beserta nama OPD, singkatan nomor, dan hari kerja.
+6. Di Pengaturan, periksa Kode surat, Disposisi, Hari libur, Data pegawai, dan kop (Buku dan berkas). Bila pindah di tengah tahun, isi "Lanjutkan nomor lama" di Profil OPD sebelum membuat nomor.
+
+Pengguna OPD itu masuk dengan `nama@dinkes`. Akun Disdik tanpa akhiran. Setiap `server/Kode.js` berubah, salin ke proyek tiap OPD dan buat versi baru.
+
 ## Riwayat dan buku rekap
 
 - Alamat Sheet lama ditulis di berkas kedua proyek Apps Script, `Sumber.gs`, dan tidak disimpan di repo ini. Isinya `SUMBER = { 2025: { '420': ['id Sheet', 'nama tab'] } }` dan `SUMBER_MASUK = { 2026: ['id Sheet nomor urut', 'id Sheet arsip'] }`.

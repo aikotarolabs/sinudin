@@ -17,6 +17,27 @@ function siap(waktu = '2027-03-01T09:00:00') {
   };
   return { ...s, ya, tidak, admin, orang };
 }
+const opdBaru = () => {
+  const s = buatServer();
+  s.keadaan.sekarang = jam('2027-03-01T09:00:00');
+  const r = s.kirim('pasang', { kode: s.keadaan.prop.KODE_PASANG, username: 'admin', nama: 'Admin', sandi: acak('a'), opd: 'Dinas Kesehatan', singkatan: 'dinkes', sabtu: 'tidak' });
+  assert.ok(r.ok, r.pesan);
+  return { ...s, admin: r.data.token };
+};
+
+test('OPD lain: singkatan sendiri, lanjut nomor lama, tanpa isian Disdik', () => {
+  const { kirim, admin } = opdBaru();
+  const awal = kirim('awal', {}, admin).data;
+  assert.deepEqual(awal.kop, ['PEMERINTAH KABUPATEN SOLOK SELATAN', 'DINAS KESEHATAN']);
+  assert.deepEqual(awal.penerima, []);
+  assert.ok(kirim('nomor.awal', { kode: '420', urut: 120 }, admin).ok);
+  const f = { kunci: crypto.randomUUID(), kode: '420', tanggal: '2027-03-01', pihak: 'A', perihal: 'B' };
+  assert.equal(kirim('surat.buat', f, admin).data.nomor, '420/0121/DINKES/2027');
+  assert.match(kirim('nomor.awal', { kode: '420', urut: 5 }, admin).pesan, /sudah punya nomor/);
+  assert.ok(kirim('profil.simpan', { opd: 'Dinas Kesehatan', singkatan: 'DKK', sabtu: 'tidak' }, admin).ok);
+  assert.match(kirim('profil.simpan', { opd: 'X', singkatan: 'A/B' }, admin).pesan, /Singkatan/);
+});
+
 const umum = (lain) => ({ kunci: crypto.randomUUID(), kode: '420', tanggal: '2027-03-01', pihak: 'Kepala SDN 05', perihal: 'Undangan', ...lain });
 
 test('nomor urut per kode, format sama dengan sistem lama', () => {

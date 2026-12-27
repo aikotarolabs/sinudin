@@ -48,6 +48,8 @@ var PENERIMA_AWAL = ['Sekdis', 'Kabid PAUD PNF', 'Kabid SD', 'Kabid SMP', 'Kabid
 var KOP_AWAL = ['PEMERINTAH KABUPATEN SOLOK SELATAN', 'DINAS PENDIDIKAN',
   'Jl. Poros 2 Jalur Depan Kantor Bupati, Jorong Timbulun, Padang Aro | Kode Pos : 27778',
   'Telp : (0755)5830951 | Email : disdik@solselkab.go.id | Website : disdik.solselkab.go.id'];
+// Pemasangan Disdik yang sudah jalan tidak menyimpan profil, jadi nilai ini yang berlaku untuknya.
+var PROFIL_AWAL = { nama: 'Dinas Pendidikan', singkatan: 'DISDIK', sabtu: 'ya' };
 var MAKS_BERKAS = 1048576;
 var MAKS_BERKAS_SK = 100 * 1048576;
 var POTONGAN = 2 * 1048576; // berkas besar dikirim dan diambil per potongan, wajib kelipatan 256 KB
@@ -96,6 +98,8 @@ var AKSI = {
   'berkas.lepas': { peran: ['admin'], jalan: berkasLepas },
   'buku.isi': { peran: SEMUA, jalan: bukuIsi },
   'buku.cek': { peran: SEMUA, jalan: bukuCek },
+  'profil.simpan': { peran: ['admin'], jalan: profilSimpan },
+  'nomor.awal': { peran: ['admin'], jalan: nomorAwal },
   'kop.simpan': { peran: ['admin'], jalan: kopSimpan },
   'tahun.buka': { peran: ['admin'], jalan: tahunBuka },
   'tahun.kunci': { peran: ['admin'], jalan: tahunKunci },
@@ -293,10 +297,59 @@ function pasangAdmin(p) {
     if (!kode || baca(tabAkun(), KOLOM.akun).length) throw galat('Akun admin pertama sudah dibuat.');
     if (!samaPersis(String(p.kode || '').trim().toUpperCase(), kode)) throw galat('Kode pemasangan salah.');
     var a = akunBaru(p, 'super', 'tidak');
+    if (p.opd || p.singkatan) pasangOpd(p);
     tambah(tabAkun(), KOLOM.akun, a);
     prop().deleteProperty('KODE_PASANG');
     catat(a.username, 'Pasang', 'Akun admin pertama dibuat');
     return { token: buatToken(a) };
+  });
+}
+
+/* ---------- Profil OPD ---------- */
+
+function profil() { return JSON.parse(prop().getProperty('PROFIL') || 'null') || PROFIL_AWAL; }
+
+function profilBaru(p) {
+  var singkatan = String(p.singkatan || '').trim().toUpperCase();
+  if (!/^[A-Z0-9.\-]{2,20}$/.test(singkatan)) throw galat('Singkatan di nomor surat terdiri dari 2 sampai 20 huruf atau angka, tanpa spasi. Contoh: BKPSDM.');
+  return { nama: teks(p.opd, 'Nama OPD', 100, true), singkatan: singkatan, sabtu: pilihan(p.sabtu || 'tidak', ['ya', 'tidak'], 'hari kerja') };
+}
+
+// OPD selain Disdik tidak memakai isian awal Disdik.
+function pasangOpd(p) {
+  var baru = profilBaru(p);
+  prop().setProperty('PROFIL', JSON.stringify(baru));
+  if (baru.singkatan === PROFIL_AWAL.singkatan) return;
+  prop().setProperty('KOP', JSON.stringify([KOP_AWAL[0], baru.nama.toUpperCase()]));
+  var s = tabPenerima();
+  for (var b = s.getLastRow(); b > 1; b--) s.deleteRow(b);
+}
+
+function profilSimpan(p, u) {
+  var baru = profilBaru(p);
+  return denganKunci(function () {
+    prop().setProperty('PROFIL', JSON.stringify(baru));
+    catat(u.username, 'Ubah profil OPD', baru.nama + ' / ' + baru.singkatan);
+    return {};
+  });
+}
+
+// Nomor terakhir sebelum pindah ke SINUDIN, per kode per tahun.
+function awalNomor(t) { return JSON.parse(prop().getProperty('AWAL_' + t) || '{}'); }
+
+function nomorAwal(p, u) {
+  var k = cariKode(p.kode);
+  var urut = Number(p.urut);
+  if (!(urut >= 0 && urut <= 99999 && Math.floor(urut) === urut)) throw galat('Nomor terakhir berupa angka 0 sampai 99999.');
+  return denganKunci(function () {
+    var t = tahunKini();
+    var ada = bacaSemua(t).some(function (r) { return r.kode === k.kode; });
+    if (ada) throw galat('Kode ' + k.kode + ' sudah punya nomor di tahun ' + t + ', jadi nomor awalnya tidak dapat diubah.');
+    var awal = awalNomor(t);
+    awal[k.kode] = urut;
+    prop().setProperty('AWAL_' + t, JSON.stringify(awal));
+    catat(u.username, 'Nomor awal ' + t, k.kode + ': ' + urut);
+    return {};
   });
 }
 
@@ -413,7 +466,9 @@ function dataAwal(p, u) {
     jenisCuti: JENIS_CUTI,
     dasarSaldo: DASAR_SALDO,
     penerima: baca(tabPenerima(), KOLOM.penerima).map(function (x) { return x.nama; }),
-    kop: kop()
+    kop: kop(),
+    profil: profil(),
+    awal: awalNomor(kini)
   };
 }
 
@@ -503,7 +558,7 @@ function tahunKunci(p, u) {
 
 function nomorSurat(kode, urut, t) {
   var akhiran = kode.slice(3);
-  return (masaUji(t) ? 'UJI-' : '') + kode.slice(0, 3) + '/0' + urut + (akhiran ? '/' + akhiran : '') + '/DISDIK/' + t;
+  return (masaUji(t) ? 'UJI-' : '') + kode.slice(0, 3) + '/0' + urut + (akhiran ? '/' + akhiran : '') + '/' + profil().singkatan + '/' + t;
 }
 
 function cariKode(kode) {
@@ -520,7 +575,7 @@ function isianSurat(p, jenis, lama) {
     o.nip = String(p.nip || '').replace(/\s/g, '');
     // Nama pada surat lama tidak ikut berubah saat data pegawai diperbarui.
     o.pihak = lama && lama.nip === o.nip && o.nip ? lama.pihak : cariPegawai(o.nip, true).nama;
-    o.kelompok = pilihan(p.kelompok, ['Dinas', 'PTK'], 'kelompok pegawai');
+    o.kelompok = profil().sabtu === 'ya' ? pilihan(p.kelompok, ['Dinas', 'PTK'], 'kelompok pegawai') : 'Dinas';
     o.jenis_cuti = pilihan(p.jenis_cuti, JENIS_CUTI, 'jenis cuti');
   } else if (jenis === 'perjadin') {
     o.pihak = teks(p.pihak, 'Yang ditugaskan', 1000, true);
@@ -555,7 +610,7 @@ function suratBuat(p, u) {
   return denganKunci(function () {
     wajibTerbuka(t);
     var s = tab(namaTab(t), KOLOM.surat, true);
-    var urut = 0;
+    var urut = awalNomor(t)[k.kode] || 0;
     var lama = null;
     baca(s, KOLOM.surat, 3).forEach(function (r) {
       if (r.kunci === p.kunci) lama = r;
