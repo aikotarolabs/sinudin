@@ -16,6 +16,38 @@ Sistem Numerasi Naskah Dinas, Dinas Pendidikan Kabupaten Solok Selatan.
 
 Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatnya tidak berubah. Jika tab atau folder baru ditambahkan di `siapkan`, jalankan lagi fungsinya; data yang ada tidak berubah.
 
+## Memasang OPD baru
+
+Satu OPD, satu akun Google resmi, satu pasang server. Situsnya tetap satu.
+
+1. Masuk ke script.google.com dengan akun Google OPD itu. Buat proyek "SINUDIN", isi dengan `server/Kode.js` dan `server/appsscript.json`. Jangan pasang `Sumber.gs` (hanya milik Disdik).
+2. Jalankan `siapkan`, izinkan aksesnya, catat kode pemasangan di log.
+3. Deploy sebagai aplikasi web: dijalankan sebagai pemilik, dapat diakses siapa saja. Salin alamatnya.
+4. Di `docs/config.js`, tambahkan satu baris pada `SINUDIN_OPD`, misalnya `dinkes: 'https://script.google.com/macros/s/.../exec',` (huruf kecil, menjadi awalan akun, tidak boleh diganti setelah dipakai karena ikut tercetak di QR).
+5. Buka `https://sinudin.pages.dev/?opd=dinkes`, buat akun admin pertama beserta nama OPD, singkatan nomor, dan hari kerja.
+6. Di Pengaturan, periksa Kode surat, Disposisi, Hari libur, Data pegawai, dan kop (Buku dan berkas). Bila pindah di tengah tahun, isi "Lanjutkan nomor lama" di Profil OPD sebelum membuat nomor.
+
+Setiap `server/Kode.js` berubah, salin ke proyek tiap OPD dan buat versi baru.
+
+## Akun
+
+Semua OPD, termasuk Disdik, masuk dengan `opd@bidang`, misalnya `disdik@sekretariat` atau `dinkes@umum`. Bagian sebelum `@` memilih server dari `SINUDIN_OPD`, bagian sesudahnya nama akun di tab "Akun". Untuk akun per orang dalam satu bidang, pakai titik: `disdik@sekretariat.budi`.
+
+Akun lama Disdik tetap bisa masuk dengan nama lama, dengan atau tanpa `disdik@`. Admin memindahkannya satu per satu di Pengaturan, Akun, "Pindah ke nama bidang". Akun lama dinonaktifkan, dan suratnya tetap bisa dikoreksi dari akun baru. Nomor dan QR tidak berubah.
+
+## Tulis surat
+
+Buat nomor, tab "Tulis surat": pilih jenis naskah, isi formulir, lalu nomor terbit dari buku yang sama dengan "Nomor saja". Surat yang baru diberi nomor juga bisa ditulis menyusul dari rinciannya.
+
+- 28 format bawaan mengikuti Lampiran Permendagri 1/2023 dan ada di `docs/naskah-bawaan.js`. Admin mengubah, menyembunyikan, atau menambah format di Pengaturan, Template surat, tanpa mengubah kode. Perubahan tiap OPD tersimpan di tab "Template" Sheet-nya sendiri.
+- Memo, lembar disposisi, laporan, notula, dan format lain tanpa nomor hanya dicetak, tidak disimpan.
+- Tiap surat menyimpan salinan template, kop, dan penandatangannya (tab "Naskah"), jadi surat lama tidak ikut berubah.
+- Surat bersifat Terbatas, Rahasia, dan Sangat Rahasia hanya bisa dibuka pembuatnya dan admin.
+- Pengaturan, Kop dan penandatangan: logo, lambang negara untuk kop kepala daerah, dan daftar pejabat. Lambang negara tidak disertakan di repo.
+- Pengaturan, Profil OPD: pola nomor, misalnya `{kode}/{urut:3}/{akhiran}/{opd}/{bulan}/{tahun}`, tempat, dan nama kepala daerah. Pola baru hanya berlaku untuk nomor berikutnya.
+
+Server lama tetap melayani situs baru; menu ini muncul setelah `server/Kode.js` baru disalin, `siapkan` dijalankan, dan versi baru dibuat.
+
 ## Riwayat dan buku rekap
 
 - Alamat Sheet lama ditulis di berkas kedua proyek Apps Script, `Sumber.gs`, dan tidak disimpan di repo ini. Isinya `SUMBER = { 2025: { '420': ['id Sheet', 'nama tab'] } }` dan `SUMBER_MASUK = { 2026: ['id Sheet nomor urut', 'id Sheet arsip'] }`.
@@ -43,6 +75,7 @@ Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatn
 ```
 node --test uji/*.test.js
 node uji/tampilan.js /tmp     # alur lengkap di browser, perlu Playwright
+node uji/naskah.js /tmp      # tulis surat, template, dan akun di browser
 node uji/lokal.js             # coba sendiri di http://localhost:8080
 ```
 

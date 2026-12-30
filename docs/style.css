@@ -115,6 +115,8 @@ progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .saya div { min-width: 0; flex: 1; line-height: 1.3; }
 .saya b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saya small { color: var(--redup); }
+.saya > div { min-width: 0; }
+.saya > div small { display: block; overflow-wrap: anywhere; }
 .saya .tombol { background: transparent; border-color: transparent; }
 .saya .tombol:hover { background: #ffffff99; }
 main { padding: 32px 36px 64px; min-width: 0; outline: 0; }

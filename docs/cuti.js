@@ -136,6 +136,7 @@ function aturPegawai(main, bagian) {
     x ? h('p', { class: 'redup' }, `NIP ${x[0]}`) : isian('NIP', input('nip', { pattern: '\\d{18}', title: '18 angka', inputmode: 'numeric', autocomplete: 'off' })),
     isian('Nama lengkap', input('nama', { value: x?.[1] || '', maxlength: 150, autocomplete: 'off' })),
     isian('Jabatan', input('jabatan', { value: x?.[2] || '', maxlength: 200, autocomplete: 'off', required: false })),
+    isian('Pangkat/golongan', input('pangkat', { value: x?.[4] || '', maxlength: 100, autocomplete: 'off', required: false }), 'Dipakai di surat tugas dan surat lain'),
     isian('Status', pilih('aktif', [['ya', 'Aktif'], ['tidak', 'Tidak aktif']], x?.[3] || 'ya'))
   ], 'Simpan', async f => {
     await minta('pegawai.simpan', { ...f, nip: x?.[0] || f.nip, baru: !x }); dialog.close(); kabari('Pegawai disimpan'); await muat();
@@ -200,7 +201,7 @@ async function bacaDuk(berkas) {
   if (!lembar) throw new Error('Lembar pertama tidak ditemukan di berkas ini.');
   const kata = bersama ? tag(bersama, 'si').map(teks) : [];
   const hasil = [];
-  let kolomJabatan = '';
+  let kolomJabatan = '', kolomPangkat = '';
   for (const r of tag(lembar, 'row')) {
     const sel = {};
     for (const c of tag(r, 'c')) {
@@ -209,8 +210,9 @@ async function bacaDuk(berkas) {
     }
     for (const [k, isi] of Object.entries(sel)) {
       if (isi.trim().toUpperCase() === 'NAMA JABATAN') kolomJabatan = k;
+      if (!kolomPangkat && /^(PANGKAT|GOL)/.test(isi.trim().toUpperCase())) kolomPangkat = k;
       const m = /^\s*(.+?)\s*\n\s*(\d{18})\s*(\n|$)/.exec(isi.replace(/_x000[ad]_|\r/gi, '\n').replace(/\n+/g, '\n'));
-      if (m) { hasil.push([m[2], m[1], (sel[kolomJabatan] || '').trim()]); break; }
+      if (m) { hasil.push([m[2], m[1], (sel[kolomJabatan] || '').trim(), /[IVX]/.test(sel[kolomPangkat]) ? sel[kolomPangkat].replace(/\s+/g, ' ').trim() : '']); break; }
     }
   }
   if (!hasil.length) throw new Error('Nama dan NIP tidak ditemukan. Pakai berkas Daftar Urut Kepangkatan dari SIMPEG.');

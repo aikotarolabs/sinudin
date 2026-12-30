@@ -14,6 +14,7 @@ const folder = process.argv[2] || '.';
     await p.goto('http://localhost:8080');
     await p.getByLabel('Kode pemasangan').fill(kode); await p.getByLabel('Nama', { exact: true }).fill('Admin Uji');
     await p.getByLabel('Username').fill('admin'); await p.getByLabel('Password').fill('sandi-uji-1');
+    await p.getByLabel('Nama OPD').fill('Dinas Pendidikan'); await p.getByLabel('Singkatan di nomor surat').fill('DISDIK'); await p.getByLabel('Hari kerja').selectOption('ya');
     await p.waitForTimeout(1500); await foto('1-pasang');
     await p.getByRole('button', { name: 'Buat akun' }).click();
     await p.getByRole('heading', { name: 'Buat nomor surat' }).waitFor(); await p.getByText('Belum ada surat').waitFor(); await foto('2-kode');
@@ -48,7 +49,7 @@ const folder = process.argv[2] || '.';
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Batalkan surat' }).click(); await p.getByLabel('Alasan').fill('Salah tujuan'); await p.getByRole('button', { name: 'Batalkan surat' }).click();
     await p.locator('tr.batal').waitFor();
     await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
-    await p.getByLabel('Nama').fill('Pemeriksa Inspektorat'); await p.getByLabel('Username').fill('tamu'); await p.getByLabel('Peran').selectOption('tamu'); await p.getByLabel('berlaku sampai').fill('2027-01-31');
+    await p.getByLabel('Nama').fill('Pemeriksa Inspektorat'); await p.getByLabel('Bidang').fill('tamu'); await p.getByLabel('Peran').selectOption('tamu'); await p.getByLabel('berlaku sampai').fill('2027-01-31');
     await foto('7-akun');
     await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandi = await p.locator('dialog dd').nth(1).textContent();
@@ -65,7 +66,7 @@ const folder = process.argv[2] || '.';
     await p.getByRole('link', { name: 'Catatan' }).click(); await p.getByText('Batalkan 420').waitFor();
 
     await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
-    await p.getByLabel('Nama').fill('Staf FO'); await p.getByLabel('Username').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
+    await p.getByLabel('Nama').fill('Staf FO'); await p.getByLabel('Bidang').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
 
     // Foto contoh: kertas miring di atas meja gelap.
@@ -137,7 +138,7 @@ const folder = process.argv[2] || '.';
     await q.getByRole('link', { name: 'Buat nomor' }).click(); await q.locator('.baru li').first().waitFor(); await foto('hp3-kode', q);
     await q.locator('.kode button', { hasText: '090' }).click(); await foto('hp4-perjadin', q);
     await q.getByRole('link', { name: 'Surat keluar' }).click(); await q.getByLabel('Tahun', { exact: true }).selectOption('2026'); await q.getByText('halaman 1 dari 18').waitFor(); await q.locator('.nomor-halaman').scrollIntoViewIfNeeded(); await q.mouse.wheel(0, 400); await foto('hp8-halaman', q);
-    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'cuti', 'buku', 'atur', 'atur=pegawai', 'atur=kode', 'atur=buku', 'atur=disposisi', 'atur=libur', 'atur=catatan', 'cek=2026.850.x']) {
+    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'cuti', 'buku', 'atur', 'atur=pegawai', 'atur=kode', 'buat=tulis', 'atur=naskah', 'atur=kop', 'atur=profil', 'atur=buku', 'atur=disposisi', 'atur=libur', 'atur=catatan', 'cek=2026.850.x']) {
       await q.setViewportSize({ width: lebar, height: 740 }); await q.evaluate(x => { location.hash = x; }, hal); await q.waitForTimeout(150);
       assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hal} melebar di ${lebar}`);
     }

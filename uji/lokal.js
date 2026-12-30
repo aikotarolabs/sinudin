@@ -24,8 +24,8 @@ http.createServer((q, r) => {
     q.on('data', d => isi += d).on('end', () => { r.setHeader('content-type', 'application/json'); r.end(s.konteks.doPost({ postData: { contents: isi } })); if (s.keadaan.galat) { console.error(s.keadaan.galat); s.keadaan.galat = null; } });
     return;
   }
-  if (q.url === '/config.js') { r.setHeader('content-type', 'text/javascript'); return r.end("window.SINUDIN_API='/api'"); }
-  const f = path.join(docs, q.url === '/' ? 'index.html' : path.normalize(q.url.split('?')[0]));
+  if (q.url === '/config.js') { r.setHeader('content-type', 'text/javascript'); return r.end("window.SINUDIN_OPD={disdik:'/api'};window.SINUDIN_OPD_UTAMA='disdik'"); }
+  const f = path.join(docs, q.url.split('?')[0] === '/' ? 'index.html' : path.normalize(q.url.split('?')[0]));
   if (!f.startsWith(docs) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', tipe[path.extname(f)] || 'text/plain');
   r.end(fs.readFileSync(f));
