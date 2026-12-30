@@ -15,16 +15,20 @@ var PILIHAN_BARIS = [25, 50, 75, 100];
 var KOLOM = {
   surat: ['kunci', 'kode', 'urut', 'nomor', 'tanggal', 'pihak', 'perihal', 'tujuan', 'mulai', 'selesai',
     'kelompok', 'jenis_cuti', 'status', 'alasan', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada',
-    'penugas', 'nomor_asli', 'berkas', 'nip'],
-  pegawai: ['nip', 'nama', 'jabatan', 'aktif'],
+    'penugas', 'nomor_asli', 'berkas', 'nip', 'naskah'],
+  pegawai: ['nip', 'nama', 'jabatan', 'aktif', 'pangkat'],
   saldo: ['tahun', 'nip', 'awal', 'dasar', 'berkas', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada'],
-  akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai'],
+  akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai', 'lama'],
   kode: ['kode', 'nama', 'jenis', 'aktif'],
   libur: ['tanggal', 'keterangan'],
   agenda: ['kunci', 'agenda', 'diterima', 'tanggal', 'nomor', 'asal', 'perihal', 'disposisi', 'berkas', 'status', 'alasan',
     'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada'],
   penerima: ['nama'],
   berkasLama: ['kode', 'urut', 'tanggal', 'asal', 'salinan'],
+  template: ['id', 'nama', 'isi', 'aktif', 'diubah_oleh', 'diubah_pada'],
+  penandatangan: ['id', 'jabatan', 'nama', 'pangkat', 'nip', 'kop', 'aktif'],
+  naskah: ['kunci', 'jenis', 'isi', 'diubah_oleh', 'diubah_pada'],
+  gambar: ['nama', 'isi'],
   log: ['waktu', 'pelaku', 'aksi', 'rincian']
 };
 
@@ -49,7 +53,12 @@ var KOP_AWAL = ['PEMERINTAH KABUPATEN SOLOK SELATAN', 'DINAS PENDIDIKAN',
   'Jl. Poros 2 Jalur Depan Kantor Bupati, Jorong Timbulun, Padang Aro | Kode Pos : 27778',
   'Telp : (0755)5830951 | Email : disdik@solselkab.go.id | Website : disdik.solselkab.go.id'];
 // Pemasangan Disdik yang sudah jalan tidak menyimpan profil, jadi nilai ini yang berlaku untuknya.
-var PROFIL_AWAL = { nama: 'Dinas Pendidikan', singkatan: 'DISDIK', sabtu: 'ya' };
+// {kode} angka klasifikasi, {akhiran} huruf di belakangnya (SK pada 420SK), {urut:3} berarti minimal 3 angka.
+var POLA_NOMOR = '{kode}/0{urut}/{akhiran}/{opd}/{tahun}';
+var PROFIL_AWAL = { nama: 'Dinas Pendidikan', singkatan: 'DISDIK', sabtu: 'ya', nomor: POLA_NOMOR, tempat: 'Padang Aro', kepala: 'BUPATI SOLOK SELATAN', alamat_kepala: '' };
+var MAKS_SEL = 45000; // satu sel Sheet memuat paling banyak 50.000 huruf
+// Permendagri 1/2023 Pasal 58: isi naskah berklasifikasi ini hanya untuk pembuatnya dan admin.
+var SIFAT_TERTUTUP = ['Terbatas', 'Rahasia', 'Sangat Rahasia'];
 var MAKS_BERKAS = 1048576;
 var MAKS_BERKAS_SK = 100 * 1048576;
 var POTONGAN = 2 * 1048576; // berkas besar dikirim dan diambil per potongan, wajib kelipatan 256 KB
@@ -66,6 +75,12 @@ var AKSI = {
   'sandi.ganti': { peran: SEMUA, jalan: gantiSandi, saatWajibGanti: true },
   'surat.daftar': { peran: SEMUA, jalan: suratDaftar },
   'surat.buat': { peran: ['admin', 'petugas', 'fo'], jalan: suratBuat },
+  'naskah.isi': { peran: SEMUA, jalan: naskahIsi },
+  'template.simpan': { peran: ['admin'], jalan: templateSimpan },
+  'template.hapus': { peran: ['admin'], jalan: templateHapus },
+  'penandatangan.simpan': { peran: ['admin'], jalan: penandatanganSimpan },
+  'penandatangan.hapus': { peran: ['admin'], jalan: penandatanganHapus },
+  'gambar.simpan': { peran: ['admin'], jalan: gambarSimpan },
   'surat.ubah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUbah },
   'surat.status': { peran: ['admin', 'petugas', 'fo'], jalan: suratStatus },
   'surat.unggah': { peran: ['admin', 'petugas', 'fo'], jalan: suratUnggah },
@@ -88,6 +103,7 @@ var AKSI = {
   'akun.daftar': { peran: ['admin'], jalan: akunDaftar },
   'akun.buat': { peran: ['admin'], jalan: akunBuat },
   'akun.ubah': { peran: ['admin'], jalan: akunUbah },
+  'akun.pindah': { peran: ['admin'], jalan: akunPindah },
   'akun.sandi': { peran: ['admin'], jalan: akunSandi },
   'kode.simpan': { peran: ['admin'], jalan: kodeSimpan },
   'libur.simpan': { peran: ['admin'], jalan: liburSimpan },
@@ -249,6 +265,11 @@ function siapkan() {
   tab('Akun', KOLOM.akun, true);
   tab('Libur', KOLOM.libur, true);
   tab('Log', KOLOM.log, true);
+  // Kolom baru diberi judul di tab yang sudah ada.
+  [['Akun', KOLOM.akun], ['Pegawai', KOLOM.pegawai]].forEach(function (x) {
+    var l = tab(x[0], x[1]);
+    if (l) denganKunci(function () { l.getRange(1, 1, 1, x[1].length).setValues([x[1]]); });
+  });
   var kode = tab('Kode', KOLOM.kode, true);
   if (kode.getLastRow() < 2) {
     KODE_AWAL.forEach(function (k) {
@@ -307,12 +328,32 @@ function pasangAdmin(p) {
 
 /* ---------- Profil OPD ---------- */
 
-function profil() { return JSON.parse(prop().getProperty('PROFIL') || 'null') || PROFIL_AWAL; }
+function profil() { return Object.assign({}, PROFIL_AWAL, JSON.parse(prop().getProperty('PROFIL') || '{}')); }
 
 function profilBaru(p) {
   var singkatan = String(p.singkatan || '').trim().toUpperCase();
   if (!/^[A-Z0-9.\-]{2,20}$/.test(singkatan)) throw galat('Singkatan di nomor surat terdiri dari 2 sampai 20 huruf atau angka, tanpa spasi. Contoh: BKPSDM.');
-  return { nama: teks(p.opd, 'Nama OPD', 100, true), singkatan: singkatan, sabtu: pilihan(p.sabtu || 'tidak', ['ya', 'tidak'], 'hari kerja') };
+  var lama = profil();
+  // Isian yang tidak dikirim memakai nilai yang berlaku sekarang.
+  var isi = function (k, nama, maks) { return p[k] === undefined ? lama[k] : teks(p[k], nama, maks); };
+  return {
+    nama: teks(p.opd, 'Nama OPD', 100, true), singkatan: singkatan, sabtu: pilihan(p.sabtu || 'tidak', ['ya', 'tidak'], 'hari kerja'),
+    nomor: polaNomor(p.nomor === undefined ? lama.nomor : p.nomor), tempat: isi('tempat', 'Tempat surat', 60),
+    kepala: isi('kepala', 'Jabatan kepala daerah', 100), alamat_kepala: isi('alamat_kepala', 'Alamat kepala daerah', 300)
+  };
+}
+
+function polaNomor(nilai) {
+  var pola = teks(nilai, 'Pola nomor', 80, true);
+  var kenal = ['kode', 'urut', 'akhiran', 'opd', 'bulan', 'tahun'];
+  var ada = [];
+  var sisa = pola.replace(/\{(\w+)(:[1-6])?\}/g, function (semua, nama) { ada.push(nama); return kenal.indexOf(nama) < 0 ? '{' : ''; });
+  if (!/^[\w.\/ \-]*$/.test(sisa)) throw galat('Pola nomor hanya memakai huruf, angka, garis, titik, dan {' + kenal.join('} {') + '}.');
+  ['kode', 'urut', 'akhiran', 'tahun'].forEach(function (k) {
+    // Tanpa keempatnya, dua surat berbeda bisa bernomor sama.
+    if (ada.indexOf(k) < 0) throw galat('Pola nomor harus memuat {' + k + '}.');
+  });
+  return pola;
 }
 
 // OPD selain Disdik tidak memakai isian awal Disdik.
@@ -329,7 +370,7 @@ function profilSimpan(p, u) {
   var baru = profilBaru(p);
   return denganKunci(function () {
     prop().setProperty('PROFIL', JSON.stringify(baru));
-    catat(u.username, 'Ubah profil OPD', baru.nama + ' / ' + baru.singkatan);
+    catat(u.username, 'Ubah profil OPD', [baru.nama, baru.singkatan, baru.nomor, baru.tempat, baru.kepala].join(' / '));
     return {};
   });
 }
@@ -454,7 +495,7 @@ function pasangSandi(a, turunan, wajibGanti) {
 function dataAwal(p, u) {
   var kini = tahunKini();
   return {
-    pengguna: { username: u.username, nama: u.nama, peran: u.peran, gantiSandi: u.ganti_sandi === 'ya' },
+    pengguna: { username: u.username, nama: u.nama, peran: u.peran, lama: namaLama(u), gantiSandi: u.ganti_sandi === 'ya' },
     hariIni: hariIni(),
     masaUji: kini < TAHUN_MULAI,
     tahunMulai: TAHUN_MULAI,
@@ -468,7 +509,8 @@ function dataAwal(p, u) {
     penerima: baca(tabPenerima(), KOLOM.penerima).map(function (x) { return x.nama; }),
     kop: kop(),
     profil: profil(),
-    awal: awalNomor(kini)
+    awal: awalNomor(kini),
+    naskah: pengaturanNaskah()
   };
 }
 
@@ -556,9 +598,14 @@ function tahunKunci(p, u) {
 
 /* ---------- Surat ---------- */
 
-function nomorSurat(kode, urut, t) {
-  var akhiran = kode.slice(3);
-  return (masaUji(t) ? 'UJI-' : '') + kode.slice(0, 3) + '/0' + urut + (akhiran ? '/' + akhiran : '') + '/' + profil().singkatan + '/' + t;
+function nomorSurat(kode, urut, tanggalSurat) {
+  var t = Number(tanggalSurat.slice(0, 4));
+  var k = /^([\d.]+)(.*)$/.exec(kode);
+  var isi = { kode: k[1], akhiran: k[2], urut: String(urut), opd: profil().singkatan, tahun: String(t),
+    bulan: ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][Number(tanggalSurat.slice(5, 7)) - 1] };
+  var nomor = profil().nomor.replace(/\{(\w+)(?::(\d))?\}/g, function (semua, nama, n) { return isi[nama].padStart(Number(n) || 0, '0'); });
+  // Bagian yang kosong, misalnya {akhiran}, ikut menghilangkan garis miringnya.
+  return (masaUji(t) ? 'UJI-' : '') + nomor.replace(/\/{2,}/g, '/').replace(/^\/|\/$/g, '');
 }
 
 function cariKode(kode) {
@@ -607,17 +654,25 @@ function suratBuat(p, u) {
   // Kunci isian mencegah nomor ganda bila tombol simpan terkirim dua kali.
   if (!/^[0-9a-f-]{36}$/.test(String(p.kunci || ''))) throw galat('Formulir tidak terbaca. Muat ulang halaman.');
   var t = Number(o.tanggal.slice(0, 4));
+  var naskah = p.naskah ? isiNaskah(p.naskah) : null;
   return denganKunci(function () {
     wajibTerbuka(t);
     var s = tab(namaTab(t), KOLOM.surat, true);
     var urut = awalNomor(t)[k.kode] || 0;
     var lama = null;
-    baca(s, KOLOM.surat, 3).forEach(function (r) {
+    baca(s, KOLOM.surat, 4).forEach(function (r) {
       if (r.kunci === p.kunci) lama = r;
       if (r.kode === k.kode) urut = Math.max(urut, Number(r.urut));
     });
     o.kunci = p.kunci;
-    if (lama) return { nomor: nomorSurat(lama.kode, Number(lama.urut), t), cuti: potongJatah(o) ? wajibSisa(o) : null };
+    if (lama) {
+      // Percobaan pertama bisa terputus setelah nomor terbit, sebelum isi suratnya tersimpan.
+      if (naskah && !cariNaskah(t, o.kunci)) {
+        var c = cariSurat({ tahun: t, kunci: o.kunci });
+        if (milik(c.r, u)) { simpanNaskah(t, o.kunci, naskah, u); c.r.naskah = naskah.jenis; tulis(c.s, KOLOM.surat, c.r, c.r._baris); }
+      }
+      return { nomor: lama.nomor, cuti: potongJatah(o) ? wajibSisa(o) : null };
+    }
     var cuti = null;
     if (potongJatah(o)) {
       wajibTenggat(o);
@@ -625,11 +680,13 @@ function suratBuat(p, u) {
     }
     o.kode = k.kode;
     o.urut = urut + 1;
-    o.nomor = nomorSurat(k.kode, o.urut, t);
+    o.nomor = nomorSurat(k.kode, o.urut, o.tanggal);
     o.status = 'Aktif';
     o.dibuat_oleh = u.username;
     o.dibuat_pada = sekarang();
+    o.naskah = naskah ? naskah.jenis : '';
     tambah(s, KOLOM.surat, o);
+    if (naskah) simpanNaskah(t, o.kunci, naskah, u);
     return { nomor: o.nomor, cuti: cuti };
   });
 }
@@ -679,7 +736,7 @@ function halaman(hasil, p, lengkapi) {
 function wajibBolehKoreksi(c, u, hanyaMilik) {
   if (u.peran === 'super') return;
   if (c.t !== tahunKini()) throw galat('Surat ini tidak dapat diubah.', 'KUNCI');
-  if (hanyaMilik && PERAN_TINGGI.indexOf(u.peran) < 0 && c.r.dibuat_oleh !== u.username) {
+  if (hanyaMilik && PERAN_TINGGI.indexOf(u.peran) < 0 && !milik(c.r, u)) {
     throw galat('Anda hanya dapat mengoreksi surat yang Anda buat sendiri. Hubungi admin.', 'HAK');
   }
 }
@@ -711,6 +768,7 @@ function cariSurat(p) {
 }
 
 function suratUbah(p, u) {
+  var naskah = p.naskah ? isiNaskah(p.naskah) : null;
   return denganKunci(function () {
     var c = cariSurat(p);
     wajibBolehKoreksi(c, u, true);
@@ -718,7 +776,13 @@ function suratUbah(p, u) {
     var baru = dariRiwayat(c.r) ? isianRiwayat(p, c.r) : isianSurat(p, cariKode(c.r.kode).jenis, c.r);
     if (baru.tanggal && Number(baru.tanggal.slice(0, 4)) !== c.t) throw galat('Tanggal surat harus tetap di tahun ' + c.t + '.');
     if (!dariRiwayat(c.r)) wajibBolehUbahCuti(c.r, baru, u);
+    if (naskah) {
+      if (dariRiwayat(c.r)) throw galat('Surat dari Sheet lama tidak dapat ditulis di SINUDIN.');
+      if (c.r.status === 'Batal') throw galat('Surat ini sudah dibatalkan.');
+      baru.naskah = naskah.jenis;
+    }
     var beda = terapkan(c.r, baru);
+    if (naskah && simpanNaskah(c.t, c.r.kunci, naskah, u)) beda.push('isi surat');
     if (!beda.length) return {};
     simpanSurat(c, u);
     catat(u.username, 'Ubah ' + c.r.nomor, beda.join('; '));
@@ -750,6 +814,145 @@ function simpanSurat(c, u) {
   c.r.diubah_oleh = u.username;
   c.r.diubah_pada = sekarang();
   tulis(c.s, KOLOM.surat, c.r, c.r._baris);
+}
+
+/* ---------- Naskah ---------- */
+
+// Isi surat disimpan bersama salinan template dan kopnya, jadi surat lama tidak berubah saat pengaturan diubah.
+function tabNaskah(t, buat) { return tab((masaUji(t) ? 'Uji ' : '') + 'Naskah ' + t, KOLOM.naskah, buat); }
+
+function isiNaskah(n) {
+  if (!n.t || typeof n.t !== 'object' || !n.v || typeof n.v !== 'object') throw galat('Isi surat tidak terbaca. Muat ulang halaman.');
+  var isi = JSON.stringify({ t: n.t, v: n.v, s: n.s || null, k: n.k || null, p: n.p || null });
+  if (isi.length > MAKS_SEL) throw galat('Isi surat terlalu panjang. Pindahkan sebagian ke lampiran.');
+  return { jenis: teks(n.t.nama, 'Jenis naskah', 100, true), isi: isi };
+}
+
+function cariNaskah(t, kunci) {
+  return baca(tabNaskah(t), KOLOM.naskah).filter(function (x) { return x.kunci === kunci; })[0] || null;
+}
+
+function simpanNaskah(t, kunci, naskah, u) {
+  var s = tabNaskah(t, true);
+  var lama = cariNaskah(t, kunci);
+  if (lama && lama.isi === naskah.isi) return false;
+  var o = { kunci: kunci, jenis: naskah.jenis, isi: naskah.isi, diubah_oleh: u.username, diubah_pada: sekarang() };
+  if (lama) tulis(s, KOLOM.naskah, o, lama._baris); else tambah(s, KOLOM.naskah, o);
+  return true;
+}
+
+function naskahIsi(p, u) {
+  var c = cariSurat(p);
+  var n = cariNaskah(c.t, c.r.kunci);
+  if (!n) throw galat('Isi surat ini tidak ditemukan.');
+  var isi = JSON.parse(n.isi);
+  if (SIFAT_TERTUTUP.indexOf(isi.v.sifat) >= 0 && PERAN_TINGGI.indexOf(u.peran) < 0 && !milik(c.r, u)) {
+    throw galat('Surat ini bersifat ' + isi.v.sifat.toLowerCase() + '. Hanya pembuatnya dan admin yang dapat membukanya.', 'HAK');
+  }
+  return isi;
+}
+
+/* ---------- Pengaturan naskah ---------- */
+
+function tabTemplate(buat) { return tab('Template', KOLOM.template, buat); }
+function tabPenandatangan(buat) { return tab('Penandatangan', KOLOM.penandatangan, buat); }
+function tabGambar(buat) { return tab('Gambar', KOLOM.gambar, buat); }
+
+// Template bawaan ada di situs. Di sini hanya yang diubah atau ditambah OPD ini.
+function pengaturanNaskah() {
+  var gambar = {};
+  baca(tabGambar(), KOLOM.gambar).forEach(function (g) { gambar[g.nama] = g.isi; });
+  return {
+    template: baca(tabTemplate(), KOLOM.template).map(function (r) { return Object.assign(JSON.parse(r.isi), { id: r.id, nama: r.nama, aktif: r.aktif }); }),
+    penandatangan: baca(tabPenandatangan(), KOLOM.penandatangan).map(bersih),
+    gambar: gambar
+  };
+}
+
+function simpanBerId(s, kolom, o) {
+  var lama = baca(s, kolom).filter(function (x) { return x.id === o.id; })[0];
+  if (lama) tulis(s, kolom, o, lama._baris); else tambah(s, kolom, o);
+  return !lama;
+}
+
+function hapusBerId(s, kolom, id) {
+  var x = baca(s, kolom).filter(function (y) { return y.id === id; })[0];
+  if (!x) throw galat('Data tidak ditemukan. Muat ulang halaman.');
+  s.deleteRow(x._baris);
+  return x;
+}
+
+function wajibId(id) {
+  if (!/^[a-z0-9-]{2,40}$/.test(String(id || ''))) throw galat('Formulir tidak terbaca. Muat ulang halaman.');
+  return id;
+}
+
+function templateSimpan(p, u) {
+  var t = p.template || {};
+  var isian = Array.isArray(t.isian) ? t.isian : [];
+  var ada = {};
+  isian.forEach(function (x) {
+    if (!x || !/^[a-z][a-z0-9_]{0,40}$/.test(String(x.id))) throw galat('Nama isian harus diawali huruf.');
+    if (ada[x.id]) throw galat('Isian "' + x.label + '" tertulis dua kali.');
+    ada[x.id] = true;
+  });
+  if (!String(t.isi || '').trim()) throw galat('Isi template harus diisi.');
+  var isi = {};
+  ['kelompok', 'kertas', 'kop', 'kode', 'pihak', 'perihal', 'tujuan', 'isi'].forEach(function (k) { isi[k] = String(t[k] || ''); });
+  isi.isian = isian;
+  var o = { id: wajibId(p.id), nama: teks(p.nama, 'Nama template', 100, true), isi: JSON.stringify(isi), aktif: pilihan(p.aktif, ['ya', 'tidak'], 'status template'),
+    diubah_oleh: u.username, diubah_pada: sekarang() };
+  if (o.isi.length > 20000) throw galat('Template terlalu panjang.');
+  return denganKunci(function () {
+    simpanBerId(tabTemplate(true), KOLOM.template, o);
+    catat(u.username, 'Simpan template surat', o.nama + (o.aktif === 'ya' ? '' : ', disembunyikan'));
+    return {};
+  });
+}
+
+function templateHapus(p, u) {
+  return denganKunci(function () {
+    var x = hapusBerId(tabTemplate(), KOLOM.template, p.id);
+    catat(u.username, 'Hapus template surat', x.nama);
+    return {};
+  });
+}
+
+function penandatanganSimpan(p, u) {
+  // Jabatan boleh dua baris: "a.n. Kepala Dinas" lalu "Sekretaris".
+  var jabatan = String(p.jabatan || '').split('\n').slice(0, 5).map(function (b) { return teks(b, 'Jabatan', 150); }).filter(Boolean).join('\n');
+  if (!jabatan) throw galat('Jabatan harus diisi.');
+  var o = { id: wajibId(p.id), jabatan: jabatan, nama: teks(p.nama, 'Nama', 150, true), pangkat: teks(p.pangkat, 'Pangkat', 100), nip: teks(p.nip, 'NIP', 30),
+    kop: pilihan(p.kop, ['opd', 'kepala'], 'kop surat'), aktif: pilihan(p.aktif, ['ya', 'tidak'], 'status penandatangan') };
+  return denganKunci(function () {
+    simpanBerId(tabPenandatangan(true), KOLOM.penandatangan, o);
+    catat(u.username, 'Simpan penandatangan', o.nama + ', ' + jabatan.replace(/\n/g, ' '));
+    return {};
+  });
+}
+
+function penandatanganHapus(p, u) {
+  return denganKunci(function () {
+    var x = hapusBerId(tabPenandatangan(), KOLOM.penandatangan, p.id);
+    catat(u.username, 'Hapus penandatangan', x.nama);
+    return {};
+  });
+}
+
+function gambarSimpan(p, u) {
+  var nama = pilihan(p.nama, ['logo', 'logo2', 'lambang'], 'gambar');
+  var isi = String(p.isi || '');
+  if (isi && !/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(isi)) throw galat('Berkas harus berupa gambar.');
+  if (isi.length > MAKS_SEL) throw galat('Gambar terlalu besar.');
+  return denganKunci(function () {
+    var s = tabGambar(true);
+    var lama = baca(s, KOLOM.gambar).filter(function (x) { return x.nama === nama; })[0];
+    if (!isi) { if (lama) s.deleteRow(lama._baris); }
+    else if (lama) tulis(s, KOLOM.gambar, { nama: nama, isi: isi }, lama._baris);
+    else tambah(s, KOLOM.gambar, { nama: nama, isi: isi });
+    catat(u.username, (isi ? 'Ganti' : 'Hapus') + ' gambar kop', nama);
+    return {};
+  });
 }
 
 /* ---------- Surat masuk ---------- */
@@ -1133,11 +1336,11 @@ function cariPegawai(nilai, wajibAktif) {
 }
 
 function pegawaiDaftar() {
-  return baca(tabPegawai(), KOLOM.pegawai).map(function (r) { return [r.nip, r.nama, r.jabatan, r.aktif]; });
+  return baca(tabPegawai(), KOLOM.pegawai).map(function (r) { return [r.nip, r.nama, r.jabatan, r.aktif, r.pangkat]; });
 }
 
 function pegawaiSimpan(p, u) {
-  var o = { nip: wajibNip(p.nip), nama: teks(p.nama, 'Nama', 150, true), jabatan: teks(p.jabatan, 'Jabatan', 200), aktif: pilihan(p.aktif, ['ya', 'tidak'], 'status pegawai') };
+  var o = { nip: wajibNip(p.nip), nama: teks(p.nama, 'Nama', 150, true), jabatan: teks(p.jabatan, 'Jabatan', 200), aktif: pilihan(p.aktif, ['ya', 'tidak'], 'status pegawai'), pangkat: teks(p.pangkat, 'Pangkat', 100) };
   return denganKunci(function () {
     var s = tabPegawai(true);
     var x = baca(s, KOLOM.pegawai).filter(function (r) { return r.nip === o.nip; })[0];
@@ -1155,7 +1358,7 @@ function pegawaiImpor(p, u) {
   if (p.baris.length > 10000) throw galat('Paling banyak 10.000 pegawai.');
   var ada = {};
   var masuk = p.baris.map(function (b) {
-    var o = { nip: wajibNip(b && b[0]), nama: teks(b[1], 'Nama', 150, true), jabatan: teks(b[2], 'Jabatan', 200), aktif: 'ya' };
+    var o = { nip: wajibNip(b && b[0]), nama: teks(b[1], 'Nama', 150, true), jabatan: teks(b[2], 'Jabatan', 200), aktif: 'ya', pangkat: teks(b[3], 'Pangkat', 100) };
     if (ada[o.nip]) throw galat('NIP ' + o.nip + ' tertulis dua kali di berkas.');
     ada[o.nip] = true;
     return o;
@@ -1172,6 +1375,8 @@ function pegawaiImpor(p, u) {
       nonaktif: tertinggal.filter(function (r) { return r.aktif === 'ya'; }).map(function (r) { return [r.nip, r.nama]; })
     };
     if (p.periksa) return hasil;
+    // Berkas tanpa kolom pangkat tidak menghapus pangkat yang sudah diisi.
+    masuk.forEach(function (o) { if (!o.pangkat && lama[o.nip]) o.pangkat = lama[o.nip].pangkat; });
     tertinggal.forEach(function (r) { r.aktif = 'tidak'; });
     tulisBanyak(s, KOLOM.pegawai, masuk.concat(tertinggal));
     catat(u.username, 'Perbarui data pegawai', hasil.jumlah + ' pegawai: ' + hasil.baru + ' baru, ' + hasil.nama.length + ' ganti nama, ' + hasil.nonaktif.length + ' dinonaktifkan');
@@ -1347,14 +1552,14 @@ function akunBaru(p, peran, wajibGanti) {
     aktif: 'ya',
     berakhir: peran === 'tamu' ? tanggal(p.berakhir, 'Tanggal berakhir') : ''
   };
-  if (!/^[a-z0-9._]{3,30}$/.test(a.username)) throw galat('Username 3 sampai 30 huruf kecil, angka, titik, atau garis bawah.');
+  if (!/^[a-z0-9._]{2,30}$/.test(a.username)) throw galat('Nama bidang 2 sampai 30 huruf kecil, angka, titik, atau garis bawah.');
   pasangSandi(a, p.sandi, wajibGanti);
   return a;
 }
 
 function akunDaftar() {
   return baca(tabAkun(), KOLOM.akun).map(function (a) {
-    return { username: a.username, nama: a.nama, peran: a.peran, aktif: a.aktif, berakhir: a.berakhir, berlaku: akunBerlaku(a) };
+    return { username: a.username, nama: a.nama, peran: a.peran, aktif: a.aktif, berakhir: a.berakhir, berlaku: akunBerlaku(a), lama: namaLama(a) };
   });
 }
 
@@ -1395,6 +1600,35 @@ function akunUbah(p, u) {
   });
 }
 
+function namaLama(a) { return String(a.lama || '').split(',').filter(Boolean); }
+// Surat yang dibuat dengan akun lama tetap milik akun bidang penggantinya.
+function milik(r, u) { return !!r.dibuat_oleh && [u.username].concat(namaLama(u)).indexOf(r.dibuat_oleh) >= 0; }
+
+// Memindahkan akun ke nama bidang. Akun lama dinonaktifkan, bukan dihapus, agar namanya di catatan tetap jelas dan tidak dipakai lagi.
+function akunPindah(p, u) {
+  return denganKunci(function () {
+    var diri = p.username === u.username;
+    var a = diri ? cariAkun(u.username) : akunLain(p, u);
+    if (a.aktif !== 'ya') throw galat('Akun ini sudah tidak aktif.');
+    var bidang = String(p.bidang || '').trim().toLowerCase();
+    if (bidang === a.username) throw galat('Nama barunya sama dengan yang sekarang.');
+    var tujuan = cariAkun(bidang);
+    if (tujuan) {
+      if (diri) throw galat('Akun ' + bidang + ' sudah ada. Pilih nama lain untuk akun Anda.');
+      peranBoleh(tujuan.peran, u);
+      if (tujuan.aktif !== 'ya') throw galat('Akun ' + bidang + ' sudah tidak aktif. Pilih nama lain.');
+      if (p.gabung !== true) return { ada: true, nama: tujuan.nama };
+    }
+    var baru = tujuan || akunBaru({ username: bidang, nama: p.nama, sandi: p.sandi, berakhir: a.berakhir }, a.peran, diri ? 'tidak' : 'ya');
+    baru.lama = namaLama(baru).concat(namaLama(a), a.username).join(',');
+    if (tujuan) tulis(tabAkun(), KOLOM.akun, baru, baru._baris); else tambah(tabAkun(), KOLOM.akun, baru);
+    a.aktif = 'tidak';
+    tulis(tabAkun(), KOLOM.akun, a, a._baris);
+    catat(u.username, 'Pindahkan akun', a.username + ' menjadi ' + bidang);
+    return diri ? { token: buatToken(baru) } : {};
+  });
+}
+
 function akunSandi(p, u) {
   return denganKunci(function () {
     var a = akunLain(p, u);
@@ -1409,7 +1643,7 @@ function akunSandi(p, u) {
 
 function kodeSimpan(p, u) {
   var kode = String(p.kode || '').trim().toUpperCase();
-  if (!/^\d{3}[A-Z]{0,4}$/.test(kode)) throw galat('Kode terdiri dari 3 angka, boleh diikuti huruf. Contoh: 420 atau 420SK.');
+  if (!/^\d{3}(\.\d{1,3}){0,5}[A-Z]{0,4}$/.test(kode)) throw galat('Kode diawali 3 angka, boleh bertingkat dengan titik atau diikuti huruf. Contoh: 420, 420SK, atau 400.3.5.');
   var nama = teks(p.nama, 'Nama kode', 60, true);
   var aktif = pilihan(p.aktif, ['ya', 'tidak'], 'status kode');
   return denganKunci(function () {
@@ -1822,6 +2056,7 @@ function hapusUji() {
     });
     baca(tabSaldo(), KOLOM.saldo).forEach(function (r) { buangBerkas(r.berkas); });
     if (tabSaldo()) buku().deleteSheet(tabSaldo());
+    if (tabNaskah(t)) buku().deleteSheet(tabNaskah(t));
     catat('sistem', 'Hapus data uji ' + t, jumlah.join(' dan ') + ' surat');
     console.log('Data uji dihapus: ' + jumlah.join(' dan ') + ' surat');
   });

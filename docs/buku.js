@@ -15,8 +15,8 @@ const lanskap = b => ['perjadin', 'tugas'].includes(b.jenis);
 const tglAngka = t => /^\d{4}-\d\d-\d\d$/.test(t) ? t.split('-').reverse().join('/') : t;
 const angka = n => n.toLocaleString('id-ID');
 
-const kopSurat = () => h('div', { class: 'kop' }, h('img', { src: 'logo.png', alt: '' }),
-  h('div', {}, D.kop.map((b, i) => i < 2 ? h('b', {}, b) : h('span', {}, i > 2 && h('br'), b))));
+const kopSurat = (isi = D.kop) => h('div', { class: 'kop' }, h('img', { src: D.naskah?.gambar.logo || 'logo.png', alt: '' }),
+  h('div', {}, isi.map((b, i) => i < 2 ? h('b', {}, b) : h('span', {}, i > 2 && h('br'), b))), D.naskah?.gambar.logo2 && h('img', { src: D.naskah.gambar.logo2, alt: '' }));
 
 function tabelRekap(b, t) {
   // Lama hari baru dihitung mulai buku 2027.
@@ -41,7 +41,8 @@ function gambarQr(isi) {
   svg.append(garis);
   return svg;
 }
-const tautCek = (t, b) => `${location.origin}${location.pathname}#cek=${t}.${b.kode}.${b.tanda}${opd && '.' + opd}`;
+// Titik di kode bertingkat ditulis garis bawah, karena titik memisahkan bagian QR.
+const tautCek = (t, b) => `${location.origin}${location.pathname}#cek=${t}.${b.kode.replaceAll('.', '_')}.${b.tanda}${opd === OPD_UTAMA ? '' : '.' + opd}`;
 
 function rekapKode(buku, b) {
   return h('section', { class: lanskap(b) && 'lanskap' }, kopSurat(),
@@ -76,16 +77,21 @@ function sampul(buku) {
   ];
 }
 
-async function cetakBuku(tahun, kode) {
-  const buku = await minta('buku.isi', { tahun, kode });
+async function cetakIsi(isi, namaBerkas) {
   const wadah = $('#cetak');
-  wadah.replaceChildren(...(kode ? [] : sampul(buku)), ...buku.bagian.map(b => rekapKode(buku, b)), ...(buku.terkunci ? [] : [h('div', { class: 'draf' }, 'DRAF')]));
+  wadah.replaceChildren(...isi);
   await Promise.all([...wadah.querySelectorAll('img')].map(g => g.decode().catch(() => {})));
   // Judul halaman menjadi nama berkas saat disimpan sebagai PDF.
   const judul = document.title;
-  document.title = kode ? `Rekap ${kode} tahun ${tahun}` : `Buku rekap nomor surat ${tahun}`;
+  document.title = namaBerkas;
   addEventListener('afterprint', () => { document.title = judul; wadah.replaceChildren(); }, { once: true });
   print();
+}
+
+async function cetakBuku(tahun, kode) {
+  const buku = await minta('buku.isi', { tahun, kode });
+  await cetakIsi([...(kode ? [] : sampul(buku)), ...buku.bagian.map(b => rekapKode(buku, b)), ...(buku.terkunci ? [] : [h('div', { class: 'draf' }, 'DRAF')])],
+    kode ? `Rekap ${kode} tahun ${tahun}` : `Buku rekap nomor surat ${tahun}`);
 }
 
 function halamanBuku(main) {
@@ -124,7 +130,7 @@ function halamanCek(main) {
   const [tahun, kode, tanda] = location.hash.slice(5).split('.');
   const isi = h('div', { 'aria-live': 'polite' }, h('div', { class: 'lembar' }, kerangka(5)));
   main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Cek keaslian rekap')), isi);
-  minta('buku.cek', { tahun, kode, tanda }).then(r => {
+  minta('buku.cek', { tahun, kode: (kode || '').replaceAll('_', '.'), tanda }).then(r => {
     const b = r.bagian[0];
     isi.replaceChildren(
       h('div', { class: 'status-cek' + (r.sah ? '' : ' beda') }, ikon(r.sah ? 'seal-check' : 'warning', true), h('div', {},

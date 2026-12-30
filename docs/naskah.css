@@ -1,0 +1,85 @@
+/* Kertas surat. Ukuran mengikuti Permendagri 1/2023: A4, Arial 12, tepi kiri 3 cm, kanan 2 cm, bawah 2,5 cm. */
+.naskah { box-sizing: border-box; width: 210mm; min-height: 297mm; padding: 1.2cm 2cm 2.5cm 3cm; background: #fff; color: #000; font: 12pt/1.3 Arial, "Liberation Sans", sans-serif; letter-spacing: 0; text-align: left; overflow-wrap: break-word; }
+.naskah.rebah { width: 297mm; min-height: 210mm; }
+.naskah p { margin: 0; text-align: justify; }
+.naskah .jeda { height: .9em; }
+.naskah .kop, .naskah .kop-kepala { margin-bottom: 1.6em; }
+.naskah .kop { border-bottom: 2pt solid #000; gap: 4mm; }
+.naskah .kop img { width: 21mm; height: 21mm; object-fit: contain; }
+.naskah .kop div { font-size: 9pt; }
+.naskah .kop b { font-size: 13.5pt; font-weight: 400; }
+.naskah .kop b + b { font-size: 18pt; font-weight: 700; }
+.kop-kepala { text-align: center; }
+.kop-kepala img, .lambang-kosong { display: block; width: 2.5cm; height: 2.5cm; margin: 0 auto 2mm; object-fit: contain; }
+.lambang-kosong { display: grid; place-items: center; border: 1px dashed; font-size: 8pt; }
+.kaki-kepala { margin-top: 2em; text-align: center; font-size: 10pt; }
+.naskah p.judul, .naskah p.sub, .naskah p.besar { text-align: center; }
+.naskah p.judul { font-weight: 700; }
+.naskah p.besar { font-size: 26pt; font-weight: 700; line-height: 1.2; }
+.naskah p.jorok { text-indent: 1.25cm; }
+.naskah p.jorok + p.jorok { margin-top: .5em; }
+.naskah .baris { display: grid; gap: 0 .2em; }
+.naskah .butir { display: grid; grid-template-columns: 1.8em minmax(0, 1fr); text-align: justify; }
+.naskah .butir + .butir { margin-top: .15em; }
+.naskah .kanan { margin-left: 55%; break-after: avoid; break-inside: avoid; }
+.naskah .ttd { width: 45%; margin: .3em 0 0 55%; break-inside: avoid; }
+.naskah .ttd.tengah { margin-left: 32%; margin-top: 1em; }
+.naskah .ttd.banyak { display: grid; grid-template-columns: 1fr 45%; gap: 0 10%; width: auto; margin-left: 0; }
+.naskah .ttd.banyak > div { display: flex; flex-direction: column; }
+.naskah .ttd.banyak .ruang { flex: 1 0 auto; }
+.naskah .ruang { min-height: 4.2em; }
+.naskah .tembusan { margin-top: 1.5em; font-size: 11pt; break-inside: avoid; }
+.naskah hr { margin: .5em 0; border: 0; border-top: 1.2pt solid #000; }
+/* #cetak ikut ditulis agar mengalahkan gaya tabel buku rekap saat dicetak. */
+:is(.naskah, #cetak .naskah) table { width: 100%; margin: .4em 0; border-collapse: collapse; table-layout: fixed; font-size: 11pt; background: none; box-shadow: none; }
+:is(.naskah, #cetak .naskah) thead { display: table-header-group; }
+:is(.naskah, #cetak .naskah) tr { display: table-row; border: 0; break-inside: avoid; }
+:is(.naskah, #cetak .naskah) :is(th, td) { display: table-cell; position: static; width: auto; padding: 1.5mm 2mm; border: .75pt solid #000; background: none; color: #000; font-size: inherit; font-weight: 400; line-height: 1.25; text-align: left; vertical-align: top; text-transform: none; letter-spacing: 0; white-space: pre-wrap; }
+:is(.naskah, #cetak .naskah) .kotak-naskah { font-size: 10pt; }
+:is(.naskah, #cetak .naskah) .kotak-naskah td { padding: .6mm 1.5mm; line-height: 1.1; }
+:is(.naskah, #cetak .naskah) th { text-align: center; }
+:is(.naskah, #cetak .naskah) td.tengah { text-align: center; }
+:is(.naskah, #cetak .naskah) th:first-child:not(:only-child), :is(.naskah, #cetak .naskah) td.no { width: 1.2cm; text-align: center; }
+
+@media screen {
+  .naskah .belum { background: #fff1c2; color: #7a5a00; }
+  .naskah + .naskah { margin-top: 12px; }
+}
+
+/* Halaman tulis surat */
+.tulis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 36px; align-items: start; }
+.pratinjau { position: sticky; top: 20px; min-width: 0; max-height: calc(100vh - 40px); overflow: auto; border: 1px solid var(--garis); border-radius: 12px; background: #dfe6f2; }
+.dialog-naskah .pratinjau, dialog .pratinjau { position: static; max-height: none; }
+.isian-buku { display: grid; gap: 18px; }
+.isian-buku:empty, .formulir:empty { display: none; }
+.jenis-naskah { margin-top: 26px; }
+.jenis-naskah h2 { margin-bottom: 14px; font-size: 1.05rem; }
+.jenis-naskah .kode button > span:last-child { font-weight: 600; line-height: 1.3; }
+.terpilih b.nama-naskah { font-size: 1.25rem; letter-spacing: -.01em; }
+.draf-pulih { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.kelompok-isian { padding: 14px; border: 1px solid var(--garis); border-radius: 14px; }
+.kelompok-isian legend { padding: 0 6px; }
+.orang-isian, .satu-orang, .tabel-isian, .daftar-isian, .satu-isian { display: grid; gap: 12px; justify-items: stretch; }
+.orang-isian > .tombol, .satu-orang > .tombol, .tabel-isian > .tombol, .daftar-isian > .tombol { justify-self: start; }
+.satu-orang + .satu-orang { padding-top: 14px; border-top: 1px solid var(--garis); }
+.satu-isian { padding: 14px; border: 1px solid var(--garis); border-radius: 14px; }
+.baris-tabel { display: flex; gap: 8px; }
+.baris-tabel input { flex: 1; min-width: 0; }
+.sandi-naskah { font: .875rem/1.55 ui-monospace, Consolas, "Liberation Mono", monospace; white-space: pre; overflow-x: auto; }
+.tombol.mungil { min-height: 32px; padding: 4px 10px; font-size: .85rem; }
+.panduan { display: grid; grid-template-columns: 1fr; gap: 2px; margin-top: 10px; }
+.panduan dd { margin: 0 0 10px; }
+.contoh-gambar { width: 48px; height: 48px; object-fit: contain; }
+@media screen and (max-width: 1080px) { .tulis { grid-template-columns: minmax(0, 1fr); } .pratinjau { position: static; max-height: none; } }
+
+@media print {
+  #cetak .naskah { page: naskah; width: auto; min-height: 0; padding: 0; }
+  #cetak .naskah.rebah { page: naskah-rebah; }
+  #cetak .naskah .belum { color: #000; }
+}
+@page naskah { size: A4 portrait; margin: 2cm 2cm 2.5cm 3cm; @top-center { content: counter(page); font: 11pt Arial, sans-serif; } @bottom-right { content: ""; } }
+@page naskah:first { margin-top: 1.2cm; @top-center { content: ""; } }
+@page naskah-rebah { size: A4 landscape; margin: 1.5cm 2cm 1.5cm 3cm; @bottom-right { content: ""; } }
+/* Balik SPD: tabel dan tanda tangan muat satu lembar. */
+:is(.naskah, #cetak .naskah) + .naskah .kotak-naskah td { padding-block: .3mm; line-height: 1.06; }
+.naskah + .naskah .kotak-naskah ~ .ttd .ruang { min-height: 3.4em; }
