@@ -19,6 +19,8 @@ const PANDUAN_TEMPLATE = [
   ['{{tentang:besar}} {{dasar:a}} {{untuk:kesatu}} {{acara:hari}}', 'Huruf besar semua, butir a b c, butir KESATU KEDUA, dan nama hari dari tanggal.']
 ];
 const JENIS_ISIAN = { teks: 'Teks satu baris', paragraf: 'Teks panjang', daftar: 'Daftar butir', tanggal: 'Tanggal', pilihan: 'Pilihan', orang: 'Satu orang', 'orang-banyak': 'Beberapa orang', tabel: 'Tabel' };
+// Kop Sekretariat Daerah, sama untuk semua OPD.
+const KOP_SETDA = ['PEMERINTAH KABUPATEN SOLOK SELATAN', 'SEKRETARIAT DAERAH', 'Jl. Poros 2 Timbulun ] Telp. (0755) 583332 ] Fax. 583329 ] Kodepos : 27778'];
 const RINCI_ORANG = [['nama', 'Nama'], ['pangkat', 'Pangkat/Gol.'], ['nip', 'NIP'], ['jabatan', 'Jabatan']];
 const KE = ['KESATU', 'KEDUA', 'KETIGA', 'KEEMPAT', 'KELIMA', 'KEENAM', 'KETUJUH', 'KEDELAPAN', 'KESEMBILAN', 'KESEPULUH'];
 const TITIK = '........................';
@@ -81,7 +83,8 @@ const butir = (tanda, isi) => h('div', { class: 'butir' }, h('span', {}, tanda),
 function gambarKop(jenis, { k, p }) {
   const g = D.naskah.gambar;
   if (jenis === 'tanpa') return null;
-  if (jenis === 'kepala') return h('div', { class: 'kop-kepala' }, g.lambang ? h('img', { src: g.lambang, alt: '' }) : h('div', { class: 'lambang-kosong belum' }, 'Lambang negara'), h('div', {}, p?.kepala));
+  if (jenis === 'kepala') return h('div', { class: 'kop-kepala' }, h('img', { src: g.lambang || 'gambar/garuda.png', alt: '' }), h('div', {}, p?.kepala));
+  if (jenis === 'setda') return h('div', { class: 'kop setda' }, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, KOP_SETDA[0]), h('b', {}, KOP_SETDA[1]), h('span', {}, KOP_SETDA[2])));
   return kopSurat(k);
 }
 
@@ -270,7 +273,7 @@ const buangDraf = () => Object.keys(localStorage).filter(k => k.startsWith('sinu
 
 // Surat yang dibuka dari daftar (diubah atau ditulis menyusul), atau isian awal dari halaman lain.
 let titipan = null;
-function bukaTulis(isi) { titipan = isi; dialog.close(); if (location.hash === '#buat=tulis') tampil(); else location.hash = 'buat=tulis'; }
+function bukaTulis(isi) { titipan = isi; dialog.close(); if (location.hash === '#tulis') tampil(); else location.hash = 'tulis'; }
 
 function pratinjau(rangkai) {
   const kertas = h('div', { class: 'kertas' }), el = h('aside', { class: 'pratinjau', 'aria-label': 'Pratinjau surat' }, kertas);
@@ -391,7 +394,7 @@ function halamanTulis(wadah) {
       h('p', {}, bawa?.surat ? 'Surat disimpan' : 'Surat dan nomornya sudah tersimpan'), rodaNomor(nomor),
       cuti && h('p', { class: 'sisa-hasil' }, `Cuti ${cuti.lama} hari kerja. Sisa cuti ${cuti.tahun}: `, h('b', {}, `${cuti.sisa} hari`)),
       h('div', { class: 'deret' }, tombol('Cetak atau simpan PDF', () => cetakNaskah(n, jadi), { gaya: 'utama', i: 'printer' }), tombol('Salin nomor', () => salin(nomor), { i: 'copy' }),
-        tombol('Tulis surat lain', () => bukaTulis(null))), h('p', { class: 'kecil' }, 'Setelah ditandatangani, unggah scannya dari menu Surat keluar.')), tampak.el));
+        !superAdmin() && tombol('Tulis surat lain', () => bukaTulis(null))), h('p', { class: 'kecil' }, 'Setelah ditandatangani, unggah scannya dari menu Surat keluar.')), tampak.el));
     tenun(songket, { sel: 5 });
     tampak.segarkan();
     wadah.querySelector('.hasil').focus();
@@ -435,11 +438,16 @@ function aturTemplate(main, { bagian, tabel, simpan, langsung }) {
   const wadah = h('div');
   main.append(wadah);
   const data = (t, aktif) => ({ id: t.id, nama: t.nama, aktif, template: { ...salinanTemplate(t), kelompok: t.kelompok } });
+  const pakai = async (el, t) => {
+    el.disabled = true;
+    try { await simpan('template.simpan', data(t, el.checked ? 'ya' : 'tidak'), el.checked ? 'Template dipakai' : 'Template tidak dipakai'); }
+    catch (err) { el.checked = !el.checked; el.disabled = false; kabari(err.message); }
+  };
   const gambar = () => wadah.replaceChildren(bagian('Template surat', tombol('Buat template', () => sunting({ id: idBaru(), nama: '', kelompok: 'Khusus', kertas: 'potret', kop: '', kode: '', pihak: '', perihal: '', tujuan: '', aktif: 'ya', isian: [], isi: '# JUDUL SURAT\n## NOMOR {{nomor}}\n\n~ {{isi}}\n\n>> {{tempat}}, {{tanggal}}\n[ttd]' }), { gaya: 'utama', i: 'plus' }),
     h('p', { class: 'redup kecil' }, 'Bawaan mengikuti Lampiran Permendagri 1/2023. Perubahan di sini hanya berlaku untuk surat berikutnya; surat yang sudah terbit tetap.'), h('br'),
-    tabel(['Template', 'Kelompok', 'Status', ''], daftar.map(t => h('tr', {}, h('td', {}, t.nama, (t.diubah || !t.bawaan) && h('div', { class: 'redup kecil' }, t.bawaan ? 'Sudah diubah' : 'Buatan sendiri')), h('td', {}, t.kelompok),
-      h('td', {}, h('span', { class: 'tanda ' + (t.aktif === 'ya' ? 'ok' : '') }, t.aktif === 'ya' ? 'Dipakai' : 'Disembunyikan')),
-      h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => sunting(t)), tombol(t.aktif === 'ya' ? 'Sembunyikan' : 'Pakai', () => langsung('template.simpan', data(t, t.aktif === 'ya' ? 'tidak' : 'ya'), 'Template disimpan'))))))))
+    tabel(['Template', 'Kelompok', 'Pakai', ''], daftar.map(t => h('tr', {}, h('td', {}, t.nama, !t.bawaan && h('div', { class: 'redup kecil' }, 'Buatan sendiri')), h('td', {}, t.kelompok),
+      h('td', {}, h('label', { class: 'centang' }, h('input', { type: 'checkbox', checked: t.aktif === 'ya', 'aria-label': 'Pakai ' + t.nama, onchange: e => pakai(e.target, t) }), h('span', { class: 'hp' }, 'Pakai'))),
+      h('td', {}, tombol('Ubah', () => sunting(t)))))))
   );
 
   const sunting = asal => {
@@ -479,7 +487,7 @@ function aturTemplate(main, { bagian, tabel, simpan, langsung }) {
       h('div', { class: 'dua' }, teks('nama', 'Nama template', { required: true, maxlength: 100 }), teks('kelompok', 'Kelompok', { required: true, maxlength: 40, list: 'kelompok-naskah' })),
       h('datalist', { id: 'kelompok-naskah' }, [...new Set(daftar.map(x => x.kelompok))].map(k => h('option', { value: k }))),
       h('div', { class: 'dua' }, pilihan('kertas', 'Kertas A4', [['potret', 'Tegak'], ['lanskap', 'Mendatar']]),
-        pilihan('kop', 'Kop surat', [['', 'Mengikuti penandatangan'], ['opd', 'Kop perangkat daerah'], ['kepala', 'Kop kepala daerah'], ['tanpa', 'Tanpa kop']])),
+        pilihan('kop', 'Kop surat', [['', 'Mengikuti penandatangan'], ['opd', 'Kop perangkat daerah'], ['setda', 'Kop Sekretariat Daerah'], ['kepala', 'Kop kepala daerah'], ['tanpa', 'Tanpa kop']])),
       pilihan('kode', 'Kode klasifikasi bawaan', [['', 'Dipilih saat menulis'], ...D.kode.filter(k => k.aktif === 'ya').map(k => [k.kode, `${k.kode} ${k.nama}`])]),
       h('h3', {}, 'Isian formulir'), kolom,
       h('h3', {}, 'Isi surat'), h('p', { class: 'redup kecil' }, 'Klik nama isian untuk menyisipkannya di tempat kursor.'), keping, isi,
@@ -529,7 +537,7 @@ function aturKop(main, { bagian, tabel, simpan, langsung, formKop }) {
     isian('Status', pilih('aktif', [['ya', 'Dipakai'], ['tidak', 'Tidak dipakai lagi']], p?.aktif || 'ya'))
   ], 'Simpan', f => simpan('penandatangan.simpan', { ...f, id: p?.id || idBaru() }, 'Penandatangan disimpan')));
 
-  const GAMBAR = [['logo', 'Logo kiri', 'Bawaan: logo Kabupaten Solok Selatan'], ['logo2', 'Logo kanan', 'Boleh kosong. Biasanya untuk sekolah atau UPT'], ['lambang', 'Lambang negara', 'Untuk kop kepala daerah']];
+  const GAMBAR = [['logo', 'Logo kiri', 'Bawaan: logo Kabupaten Solok Selatan'], ['logo2', 'Logo kanan', 'Boleh kosong. Biasanya untuk sekolah atau UPT'], ...(superAdmin() ? [['lambang', 'Lambang negara', 'Bawaan: Garuda Pancasila, untuk kop kepala daerah']] : [])];
   const formGambar = ([nama, judul]) => {
     const masukan = h('input', { type: 'file', required: true, accept: 'image/png,image/jpeg,image/webp' });
     bukaDialog(judul, formulir(isian('Berkas gambar', masukan, 'PNG berlatar transparan paling baik'), 'Simpan', async () => simpan('gambar.simpan', { nama, isi: await kecilkanGambar(masukan.files[0]) }, 'Gambar disimpan')));
@@ -541,7 +549,7 @@ function aturKop(main, { bagian, tabel, simpan, langsung, formKop }) {
         h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => formPejabat(p)), tombol('Hapus', () => langsung('penandatangan.hapus', { id: p.id }, 'Penandatangan dihapus'), { gaya: 'bahaya' }))))))
         : h('div', { class: 'lembar' }, h('p', { class: 'kosong' }, 'Belum ada penandatangan.'))),
     bagian('Kop perangkat daerah', tombol('Ubah kop', formKop, { i: 'pencil-simple' }), h('p', { class: 'redup kecil' }, 'Dipakai di surat dan buku rekap.'), h('br'), h('div', { class: 'lembar kop-contoh' }, kopSurat())),
-    bagian('Logo dan lambang', null, tabel(['Gambar', '', ''], GAMBAR.map(g => h('tr', {}, h('td', {}, g[1], h('div', { class: 'redup kecil' }, g[2])),
-      h('td', {}, D.naskah.gambar[g[0]] ? h('img', { class: 'contoh-gambar', src: D.naskah.gambar[g[0]], alt: g[1] }) : h('span', { class: 'redup kecil' }, g[0] === 'logo' ? 'Bawaan' : 'Belum ada')),
+    bagian(superAdmin() ? 'Logo dan lambang' : 'Logo', null, tabel(['Gambar', '', ''], GAMBAR.map(g => h('tr', {}, h('td', {}, g[1], h('div', { class: 'redup kecil' }, g[2])),
+      h('td', {}, D.naskah.gambar[g[0]] ? h('img', { class: 'contoh-gambar', src: D.naskah.gambar[g[0]], alt: g[1] }) : h('span', { class: 'redup kecil' }, g[0] === 'logo2' ? 'Belum ada' : 'Bawaan')),
       h('td', {}, h('div', { class: 'deret' }, tombol('Ganti', () => formGambar(g)), D.naskah.gambar[g[0]] && tombol('Hapus', () => langsung('gambar.simpan', { nama: g[0], isi: '' }, 'Gambar dihapus'), { gaya: 'bahaya' }))))))));
 }

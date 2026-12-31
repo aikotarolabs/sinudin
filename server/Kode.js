@@ -63,8 +63,10 @@ var MAKS_BERKAS = 1048576;
 var MAKS_BERKAS_SK = 100 * 1048576;
 var POTONGAN = 2 * 1048576; // berkas besar dikirim dan diambil per potongan, wajib kelipatan 256 KB
 var SEMUA = ['admin', 'petugas', 'fo', 'tamu'];
-// Super admin boleh menjalankan semua aksi. Hanya ia yang mengelola akun admin.
+// Super admin (amd.udin) mengatur dan memeriksa, tidak menerbitkan nomor: boleh semua aksi kecuali yang bertanda tanpaSuper. Hanya ia yang mengelola akun admin.
 var PERAN_TINGGI = ['admin', 'super'];
+// Akun baku tiap OPD. Namanya terikat pada perannya dan tidak dipindahkan.
+var AKUN_BAKU = { 'amd.udin': ['super', 'Super Admin'], 'subag.umum': ['admin', 'Subbagian Umum'], 'pelayanan': ['fo', 'Pelayanan'] };
 
 // Setiap aksi wajib menyebut perannya. Aksi tanpa peran dapat dipanggil tanpa login.
 var AKSI = {
@@ -74,7 +76,7 @@ var AKSI = {
   'awal': { peran: SEMUA, jalan: dataAwal },
   'sandi.ganti': { peran: SEMUA, jalan: gantiSandi, saatWajibGanti: true },
   'surat.daftar': { peran: SEMUA, jalan: suratDaftar },
-  'surat.buat': { peran: ['admin', 'petugas', 'fo'], jalan: suratBuat },
+  'surat.buat': { peran: ['admin', 'petugas', 'fo'], jalan: suratBuat, tanpaSuper: true },
   'naskah.isi': { peran: SEMUA, jalan: naskahIsi },
   'template.simpan': { peran: ['admin'], jalan: templateSimpan },
   'template.hapus': { peran: ['admin'], jalan: templateHapus },
@@ -88,6 +90,7 @@ var AKSI = {
   'surat.berkas': { peran: SEMUA, jalan: suratBerkas },
   'pegawai.daftar': { peran: ['admin', 'petugas', 'fo'], jalan: pegawaiDaftar },
   'pegawai.simpan': { peran: ['admin'], jalan: pegawaiSimpan },
+  'pegawai.hapus': { peran: ['admin'], jalan: pegawaiHapus, tanpaSuper: true },
   'pegawai.impor': { peran: ['admin'], jalan: pegawaiImpor },
   'cuti.daftar': { peran: SEMUA, jalan: cutiDaftar },
   'cuti.sisa': { peran: SEMUA, jalan: cutiSisa },
@@ -95,7 +98,7 @@ var AKSI = {
   'cuti.berkas': { peran: SEMUA, jalan: cutiBerkas },
   'agenda.daftar': { peran: SEMUA, jalan: agendaDaftar },
   'agenda.berkas': { peran: SEMUA, jalan: agendaBerkas },
-  'agenda.buat': { peran: ['admin', 'fo'], jalan: agendaBuat },
+  'agenda.buat': { peran: ['admin', 'fo'], jalan: agendaBuat, tanpaSuper: true },
   'agenda.ubah': { peran: ['admin', 'fo'], jalan: agendaUbah },
   'agenda.disposisi': { peran: ['admin', 'fo'], jalan: agendaDisposisi },
   'agenda.unggah': { peran: ['admin', 'fo'], jalan: agendaUnggah },
@@ -106,6 +109,7 @@ var AKSI = {
   'akun.pindah': { peran: ['admin'], jalan: akunPindah },
   'akun.sandi': { peran: ['admin'], jalan: akunSandi },
   'kode.simpan': { peran: ['admin'], jalan: kodeSimpan },
+  'kode.hapus': { peran: ['admin'], jalan: kodeHapus },
   'libur.simpan': { peran: ['admin'], jalan: liburSimpan },
   'penerima.tambah': { peran: ['admin'], jalan: penerimaTambah },
   'penerima.ubah': { peran: ['admin'], jalan: penerimaUbah },
@@ -115,7 +119,8 @@ var AKSI = {
   'buku.isi': { peran: SEMUA, jalan: bukuIsi },
   'buku.cek': { peran: SEMUA, jalan: bukuCek },
   'profil.simpan': { peran: ['admin'], jalan: profilSimpan },
-  'nomor.awal': { peran: ['admin'], jalan: nomorAwal },
+  'nomor.awal': { peran: ['admin'], jalan: nomorAwal, tanpaSuper: true },
+  'nomor.awalHapus': { peran: ['admin'], jalan: nomorAwalHapus, tanpaSuper: true },
   'kop.simpan': { peran: ['admin'], jalan: kopSimpan },
   'tahun.buka': { peran: ['admin'], jalan: tahunBuka },
   'tahun.kunci': { peran: ['admin'], jalan: tahunKunci },
@@ -136,7 +141,7 @@ function doPost(e) {
     var pengguna = null;
     if (aksi.peran) {
       pengguna = periksaSesi(p.token);
-      if (pengguna.peran !== 'super' && aksi.peran.indexOf(pengguna.peran) < 0) throw galat('Akun Anda tidak punya hak untuk tindakan ini.', 'HAK');
+      if (pengguna.peran === 'super' ? aksi.tanpaSuper : aksi.peran.indexOf(pengguna.peran) < 0) throw galat('Akun Anda tidak punya hak untuk tindakan ini.', 'HAK');
       if (pengguna.ganti_sandi === 'ya' && !aksi.saatWajibGanti && p.aksi !== 'awal') {
         throw galat('Ganti password dulu sebelum melanjutkan.', 'GANTI_SANDI');
       }
@@ -319,7 +324,10 @@ function pasangAdmin(p) {
     if (!samaPersis(String(p.kode || '').trim().toUpperCase(), kode)) throw galat('Kode pemasangan salah.');
     var a = akunBaru(p, 'super', 'tidak');
     if (p.opd || p.singkatan) pasangOpd(p);
-    tambah(tabAkun(), KOLOM.akun, a);
+    var baku = Object.keys(AKUN_BAKU).filter(function (n) { return n !== a.username && p.baku && p.baku[n]; }).map(function (n) {
+      return akunBaru({ username: n, nama: AKUN_BAKU[n][1], sandi: p.baku[n] }, AKUN_BAKU[n][0], 'ya');
+    });
+    [a].concat(baku).forEach(function (x) { tambah(tabAkun(), KOLOM.akun, x); });
     prop().deleteProperty('KODE_PASANG');
     catat(a.username, 'Pasang', 'Akun admin pertama dibuat');
     return { token: buatToken(a) };
@@ -390,6 +398,21 @@ function nomorAwal(p, u) {
     awal[k.kode] = urut;
     prop().setProperty('AWAL_' + t, JSON.stringify(awal));
     catat(u.username, 'Nomor awal ' + t, k.kode + ': ' + urut);
+    return {};
+  });
+}
+
+// Untuk salah isi. Sesudah kodenya punya nomor, nomor awal sudah terpakai dan tidak bisa ditarik lagi.
+function nomorAwalHapus(p, u) {
+  return denganKunci(function () {
+    var t = tahunKini();
+    var awal = awalNomor(t);
+    if (!Object.prototype.hasOwnProperty.call(awal, p.kode)) throw galat('Nomor awal kode itu tidak ditemukan.');
+    if (bacaSemua(t).some(function (r) { return r.kode === p.kode; })) throw galat('Kode ' + p.kode + ' sudah punya nomor di tahun ' + t + ', jadi nomor awalnya tidak dapat dihapus.');
+    var urut = awal[p.kode];
+    delete awal[p.kode];
+    prop().setProperty('AWAL_' + t, JSON.stringify(awal));
+    catat(u.username, 'Hapus nomor awal ' + t, p.kode + ': ' + urut);
     return {};
   });
 }
@@ -943,6 +966,7 @@ function gambarSimpan(p, u) {
   var nama = pilihan(p.nama, ['logo', 'logo2', 'lambang'], 'gambar');
   var isi = String(p.isi || '');
   if (isi && !/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(isi)) throw galat('Berkas harus berupa gambar.');
+  if (nama === 'lambang' && u.peran !== 'super') throw galat('Lambang negara hanya diatur super admin.', 'HAK');
   if (isi.length > MAKS_SEL) throw galat('Gambar terlalu besar.');
   return denganKunci(function () {
     var s = tabGambar(true);
@@ -1352,6 +1376,26 @@ function pegawaiSimpan(p, u) {
   });
 }
 
+// Apakah ada surat di buku mana pun yang memakai nilai ini.
+function adaSurat(kolom, nilai) {
+  return buku().getSheets().some(function (l) {
+    return /^(Uji|Surat) \d{4}$/.test(l.getName()) && baca(l, KOLOM.surat).some(function (r) { return r[kolom] === nilai; });
+  });
+}
+
+// Hanya untuk data yang salah masuk. Pegawai yang punya catatan cuti dinonaktifkan saja, agar kartu cutinya tetap bisa dibuka.
+function pegawaiHapus(p, u) {
+  return denganKunci(function () {
+    var x = cariPegawai(p.nip);
+    if (adaSurat('nip', x.nip) || baca(tabSaldo(), KOLOM.saldo).some(function (r) { return r.nip === x.nip; })) {
+      throw galat(x.nama + ' punya catatan cuti, jadi tidak dapat dihapus. Ubah statusnya menjadi Tidak aktif.');
+    }
+    tabPegawai().deleteRow(x._baris);
+    catat(u.username, 'Hapus pegawai', x.nip + ' ' + x.nama);
+    return {};
+  });
+}
+
 // Pegawai dicocokkan lewat NIP. Yang tidak ada di berkas baru dinonaktifkan, bukan dihapus, jadi data cutinya tetap utuh.
 function pegawaiImpor(p, u) {
   if (!Array.isArray(p.baris) || !p.baris.length) throw galat('Tidak ada data pegawai di berkas ini.');
@@ -1553,8 +1597,15 @@ function akunBaru(p, peran, wajibGanti) {
     berakhir: peran === 'tamu' ? tanggal(p.berakhir, 'Tanggal berakhir') : ''
   };
   if (!/^[a-z0-9._]{2,30}$/.test(a.username)) throw galat('Nama bidang 2 sampai 30 huruf kecil, angka, titik, atau garis bawah.');
+  wajibPeranBaku(a.username, peran);
   pasangSandi(a, p.sandi, wajibGanti);
   return a;
+}
+
+function akunBaku(username) { return Object.prototype.hasOwnProperty.call(AKUN_BAKU, username) ? AKUN_BAKU[username] : null; }
+function wajibPeranBaku(username, peran) {
+  var b = akunBaku(username);
+  if (b && b[0] !== peran) throw galat('Akun ' + username + ' adalah akun baku dan perannya tetap ' + { super: 'Super admin', admin: 'Admin dinas', fo: 'Operator pelayanan' }[b[0]] + '.');
 }
 
 function akunDaftar() {
@@ -1592,6 +1643,7 @@ function akunUbah(p, u) {
     var a = akunLain(p, u);
     a.nama = teks(p.nama, 'Nama', 100, true);
     a.peran = peranBoleh(p.peran, u);
+    wajibPeranBaku(a.username, a.peran);
     a.aktif = pilihan(p.aktif, ['ya', 'tidak'], 'status akun');
     a.berakhir = a.peran === 'tamu' ? tanggal(p.berakhir, 'Tanggal berakhir') : '';
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
@@ -1611,6 +1663,7 @@ function akunPindah(p, u) {
     var a = diri ? cariAkun(u.username) : akunLain(p, u);
     if (a.aktif !== 'ya') throw galat('Akun ini sudah tidak aktif.');
     var bidang = String(p.bidang || '').trim().toLowerCase();
+    if (akunBaku(a.username)) throw galat('Nama akun baku ' + a.username + ' tidak dapat diganti.');
     if (bidang === a.username) throw galat('Nama barunya sama dengan yang sekarang.');
     var tujuan = cariAkun(bidang);
     if (tujuan) {
@@ -1634,7 +1687,7 @@ function akunSandi(p, u) {
     var a = akunLain(p, u);
     pasangSandi(a, p.sandi, 'ya');
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
-    catat(u.username, 'Atur ulang password', a.username);
+    catat(u.username, 'Ganti password akun', a.username);
     return {};
   });
 }
@@ -1659,6 +1712,21 @@ function kodeSimpan(p, u) {
       tambah(s, KOLOM.kode, { kode: kode, nama: nama, jenis: pilihan(p.jenis, ['umum', 'sk', 'cuti', 'perjadin'], 'bentuk isian'), aktif: aktif });
     }
     catat(u.username, 'Simpan kode', kode + ' ' + nama + ', ' + (aktif === 'ya' ? 'aktif' : 'nonaktif'));
+    return {};
+  });
+}
+
+// Nomor yang sudah terbit tidak boleh kehilangan kodenya, jadi hanya kode yang belum pernah dipakai yang bisa dihapus.
+function kodeHapus(p, u) {
+  return denganKunci(function () {
+    var k = cariKode(p.kode);
+    if (adaSurat('kode', k.kode)) throw galat('Kode ' + k.kode + ' sudah punya surat, jadi tidak dapat dihapus. Ubah statusnya menjadi Tidak dipakai lagi.');
+    tabKode().deleteRow(k._baris);
+    var t = tahunKini();
+    var awal = awalNomor(t);
+    delete awal[k.kode];
+    prop().setProperty('AWAL_' + t, JSON.stringify(awal));
+    catat(u.username, 'Hapus kode', k.kode + ' ' + k.nama);
     return {};
   });
 }

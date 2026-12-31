@@ -43,6 +43,17 @@ const tombol = (teks, klik, { gaya = '', i, tipe = 'button' } = {}) => h('button
 const tombolIkon = (i, label, klik) => h('button', { type: 'button', class: 'tombol ikon', 'aria-label': label, title: label, onclick: klik }, ikon(i));
 const isian = (label, el, bantuan) => h('label', { class: 'isian' }, h('span', {}, label), el, bantuan && h('small', {}, bantuan));
 const input = (name, lain) => h('input', { name, required: true, ...lain });
+// Label dipasang lewat for, bukan membungkus, agar tombol mata tidak ikut terbaca sebagai nama isian.
+function isianSandi(label, name, lain, bantuan) {
+  const id = 'isian-' + name, el = input(name, { id, type: 'password', ...lain });
+  const mata = tombolIkon('eye', 'Lihat password', () => {
+    const lihat = el.type === 'password', nama = lihat ? 'Sembunyikan password' : 'Lihat password';
+    el.type = lihat ? 'text' : 'password';
+    mata.replaceChildren(ikon(lihat ? 'eye-slash' : 'eye'));
+    mata.title = nama; mata.setAttribute('aria-label', nama);
+  });
+  return h('div', { class: 'isian' }, h('span', {}, h('label', { for: id }, label)), h('div', { class: 'sandi' }, el, mata), bantuan && h('small', {}, bantuan));
+}
 const pilih = (name, daftar, nilai, lain) => {
   const el = h('select', { name, ...lain }, daftar.map(([v, t]) => h('option', { value: v }, t)));
   if (nilai !== undefined) el.value = nilai;
@@ -55,7 +66,9 @@ const tgl = (t, bulan = 'short') => t && !/^\d{4}-\d\d-\d\d/.test(t) ? t : t ? n
 const namaOpd = () => D?.profil?.nama || (Object.keys(DAFTAR_OPD).length > 1 ? 'Pemerintah Daerah' : 'Dinas Pendidikan');
 const hakCipta = () => `\u00a9 2023\u20132027 ${namaOpd()} Kabupaten Solok Selatan`;
 const sabtuKerja = () => D.profil?.sabtu !== 'tidak';
-const PERAN = { super: 'Super admin', admin: 'Admin', petugas: 'Petugas', fo: 'Front office', tamu: 'Tamu pemeriksa' };
+const PERAN = { super: 'Super admin', admin: 'Admin dinas', petugas: 'Operator bidang (surat keluar)', fo: 'Operator pelayanan (surat keluar dan masuk)', tamu: 'Tamu pemeriksa' };
+// Akun yang selalu ada di tiap OPD, sama dengan AKUN_BAKU di server.
+const AKUN_BAKU = { 'amd.udin': ['super', 'Super Admin'], 'subag.umum': ['admin', 'Subbagian Umum'], pelayanan: ['fo', 'Pelayanan'] };
 const KELOMPOK = { get Dinas() { return namaOpd(); }, PTK: 'Pendidik dan Tenaga Kependidikan' };
 
 const tenang = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -174,7 +187,7 @@ function halamanMasuk(judul, form, pesan) {
   tenun(songket, { sel: 8, kilau: true });
 }
 
-const sandiBaru = (label = 'Password', name = 'sandi') => isian(label, input(name, { type: 'password', autocomplete: 'new-password', minlength: 8 }), 'Minimal 8 karakter');
+const sandiBaru = (label = 'Password', name = 'sandi') => isianSandi(label, name, { autocomplete: 'new-password', minlength: 8 }, 'Minimal 8 karakter');
 
 function simpanSesi(token) { sesi = token; localStorage.setItem(kunciSesi(), token); }
 
@@ -187,7 +200,7 @@ function keluar(pesan) {
 function formMasuk(pesan) {
   halamanMasuk('Masuk', formulir([
     isian('Username', input('username', { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'opd@bidang' }), `Contoh: ${akunLengkap('sekretariat')}`),
-    isian('Password', input('sandi', { type: 'password', autocomplete: 'current-password' }))
+    isianSandi('Password', 'sandi', { autocomplete: 'current-password' })
   ], 'Masuk', async f => {
     const bagian = f.username.trim().toLowerCase().split('@');
     if (bagian.length > 2) throw new Error('Username ditulis opd@bidang.');
@@ -200,26 +213,29 @@ function formMasuk(pesan) {
 }
 
 function formPasang() {
-  halamanMasuk('Buat akun admin pertama', formulir([
+  halamanMasuk('Buat akun super admin', formulir([
     isian('Kode pemasangan', input('kode', { autocomplete: 'off' }), 'Tertulis di log Apps Script setelah fungsi siapkan dijalankan'),
     isian('Nama OPD', input('opd', { maxlength: 100, autocomplete: 'organization' }), 'Contoh: Dinas Kesehatan'),
     isian('Singkatan di nomor surat', input('singkatan', { maxlength: 20, autocomplete: 'off' }), 'Contoh: DINKES'),
     isian('Hari kerja', pilih('sabtu', HARI_KERJA)),
     isian('Nama', input('nama', { autocomplete: 'name' })),
-    isian('Username', input('username', { autocomplete: 'username', autocapitalize: 'none', pattern: POLA_BIDANG, title: KET_BIDANG }), `Contoh: pengelola, lalu masuk sebagai ${akunLengkap('pengelola')}`),
+    h('p', {}, 'Username: ', h('b', {}, akunLengkap('amd.udin'))),
     sandiBaru()
   ], 'Buat akun', async f => {
-    simpanSesi((await minta('pasang', { ...f, sandi: await turunkan(f.username, f.sandi) })).token);
+    const baku = ['subag.umum', 'pelayanan'].map(u => [u, sandiAcak()]);
+    const [sandi, ...turunan] = await Promise.all([['amd.udin', f.sandi], ...baku].map(([u, s]) => turunkan(u, s)));
+    simpanSesi((await minta('pasang', { ...f, username: 'amd.udin', sandi, baku: Object.fromEntries(baku.map(([u], i) => [u, turunan[i]])) })).token);
     await mulai();
+    serahkanSandi(baku);
   }));
 }
 
 function formGantiSandi() {
   return formulir([
     h('input', { type: 'text', autocomplete: 'username', value: D.pengguna.username, hidden: true }),
-    isian('Password lama', input('lama', { type: 'password', autocomplete: 'current-password' })),
+    isianSandi('Password lama', 'lama', { autocomplete: 'current-password' }),
     sandiBaru('Password baru', 'baru'),
-    isian('Ulangi password baru', input('ulang', { type: 'password', autocomplete: 'new-password' }))
+    isianSandi('Ulangi password baru', 'ulang', { autocomplete: 'new-password' })
   ], 'Simpan password', async f => {
     if (f.baru !== f.ulang) throw new Error('Password baru tidak sama.');
     const u = D.pengguna.username;
@@ -235,12 +251,14 @@ function formGantiSandi() {
 
 const HALAMAN = {
   buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas', 'fo'], isi: halamanBuat },
-  surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanSurat },
-  masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanAgenda },
-  cuti: { judul: 'Sisa cuti', i: 'calendar-check', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanCuti },
-  buku: { judul: 'Buku rekap', i: 'book-open-text', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanBuku },
-  cek: { judul: 'Cek keaslian', peran: ['admin', 'petugas', 'fo', 'tamu'], isi: halamanCek, tersembunyi: true },
-  atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin'], isi: halamanAtur }
+  // Super admin tidak menerbitkan nomor. Halaman ini tetap ada baginya, di luar menu, untuk mengoreksi isi surat.
+  tulis: { judul: 'Buat Surat', i: 'note-pencil', peran: ['admin', 'petugas', 'fo', 'super'], isi: halamanTulisSurat, get tersembunyi() { return superAdmin(); } },
+  surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanSurat },
+  masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanAgenda },
+  cuti: { judul: 'Sisa cuti', i: 'calendar-check', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanCuti },
+  buku: { judul: 'Buku rekap', i: 'book-open-text', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanBuku },
+  cek: { judul: 'Cek keaslian', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanCek, tersembunyi: true },
+  atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin', 'super'], isi: halamanAtur }
 };
 const superAdmin = () => D.pengguna.peran === 'super';
 const admin = () => superAdmin() || D.pengguna.peran === 'admin';
@@ -256,10 +274,10 @@ let rangkaPernah = false;
 
 function tampil() {
   if (!D || D.pengguna.gantiSandi) return;
-  const boleh = Object.entries(HALAMAN).filter(([, x]) => superAdmin() || x.peran.includes(D.pengguna.peran));
+  const boleh = Object.entries(HALAMAN).filter(([k, x]) => x.peran.includes(D.pengguna.peran) && (k !== 'tulis' || D.naskah)); // server versi lama belum mengenal penulisan surat
   // QR pada cetakan membuka #cek=tahun.kode.tanda
   const tuju = location.hash.slice(1).split('=')[0];
-  const kini = boleh.some(([k]) => k === tuju) ? tuju : boleh[0][0];
+  const kini = boleh.some(([k]) => k === tuju) ? tuju : superAdmin() ? 'atur' : boleh[0][0];
   const main = h('main', { tabindex: '-1' });
   const songket = h('canvas', { 'aria-hidden': 'true' });
   $('#app').replaceChildren(h('div', { class: 'rangka' },
@@ -270,7 +288,7 @@ function tampil() {
       songket,
       h('div', { class: 'saya' },
         h('div', {}, h('b', {}, D.pengguna.nama), h('small', {}, akunLengkap(D.pengguna.username))),
-        tombolIkon('key', 'Ganti password', () => bukaDialog('Ganti password', formGantiSandi())),
+        tombolIkon('key', 'Ganti Password', () => bukaDialog('Ganti Password', formGantiSandi())),
         tombolIkon('sign-out', 'Keluar', () => { buangDraf(); keluar(); }))),
     h('div', {},
       main, h('footer', { class: 'hak' }, hakCipta()))));
@@ -327,17 +345,9 @@ const ringkas = b => b.jenis === 'cuti' ? `Cuti ${b.jenis_cuti.toLowerCase()}` :
 /* ---------- Buat nomor ---------- */
 
 function halamanBuat(main) {
-  // Server versi lama belum mengenal penulisan surat.
-  const menulis = D.naskah && location.hash === '#buat=tulis';
-  const cara = D.naskah && h('nav', { class: 'tab', 'aria-label': 'Cara membuat' }, [['buat', 'Nomor saja', 'hash', !menulis], ['buat=tulis', 'Tulis surat', 'note-pencil', menulis]].map(([k, nama, i, aktif]) => h('a', { href: '#' + k, 'aria-current': aktif && 'page' }, ikon(i, aktif), nama)));
-  if (menulis) {
-    const wadah = h('div');
-    main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Tulis surat')), cara, wadah);
-    return halamanTulis(wadah);
-  }
   const kerja = h('div');
   const baru = h('section', { class: 'baru' }, h('h2', {}, h('span', {}, 'Baru dibuat')), kerangka(5));
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buat nomor surat')), cara || '', h('div', { class: 'buat' }, kerja, baru));
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buat nomor surat')), h('div', { class: 'buat' }, kerja, baru));
 
   const muatBaru = async () => {
     try {
@@ -374,6 +384,13 @@ function halamanBuat(main) {
   };
   pilihKode();
   muatBaru();
+}
+
+function halamanTulisSurat(main) {
+  if (superAdmin() && !titipan) return location.replace('#atur');
+  const wadah = h('div');
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, titipan?.surat ? 'Tulis surat' : 'Buat Surat')), wadah);
+  halamanTulis(wadah);
 }
 
 /* ---------- Daftar surat ---------- */
@@ -469,7 +486,7 @@ function rincian(b, segarkan) {
       D.pengguna.peran !== 'tamu' && bolehBerkas(b) && tombol(b.berkas ? 'Ganti berkas' : 'Unggah berkas', () => formBerkas({ jenis: 'surat', judul: 'Berkas ' + b.nomor, kunci,
         maks: b.jenis === 'sk' ? MAKS_BERKAS_SK : MAKS_BERKAS, ada: b.berkas, selesai }), { i: 'upload-simple' }),
       bisaDikoreksi(b) && (admin() || milik) && [
-        D.naskah && !b.naskah && batal && !b.kunci.startsWith('riwayat-') && tombol('Tulis suratnya', () => bukaTulis({ surat: b }), { i: 'note-pencil' }),
+        !superAdmin() && D.naskah && !b.naskah && batal && !b.kunci.startsWith('riwayat-') && tombol('Tulis suratnya', () => bukaTulis({ surat: b }), { i: 'note-pencil' }),
         b.naskah ? batal && tombol('Ubah surat', ubahNaskah(b), { i: 'pencil-simple' }) : tombol('Ubah isi', () => bukaDialog('Ubah ' + b.nomor, formulir(b.kunci.startsWith('riwayat-') ? isianRiwayat(b) : isianSurat(kode, b), 'Simpan perubahan', async f => {
           await minta('surat.ubah', { ...f, ...kunci }); selesai('Perubahan disimpan');
         })), { i: 'pencil-simple' }),
@@ -488,7 +505,7 @@ const pencatat = () => admin() || D.pengguna.peran === 'fo';
 function halamanAgenda(main) {
   halamanDaftar(main, {
     judul: 'Surat masuk', aksi: 'agenda.daftar', saring: saringMasuk, petunjuk: 'Cari nomor, asal, perihal, atau disposisi',
-    tombolKepala: muat => pencatat() && tombol('Catat surat masuk', () => formAgenda(muat), { gaya: 'utama', i: 'plus' }),
+    tombolKepala: muat => pencatat() && !superAdmin() && tombol('Catat surat masuk', () => formAgenda(muat), { gaya: 'utama', i: 'plus' }),
     penyaring: [{ nama: 'belum', label: 'Kelengkapan', daftar: [['', 'Semua surat'], ['disposisi', 'Belum disposisi'], ['berkas', 'Belum ada scan']] }],
     kepala: ['No. urut', 'Diterima', 'Asal dan nomor surat', 'Perihal', 'Disposisi'],
     baris: (b, muat) => barisSurat(b, () => rincianAgenda(b, muat), b.agenda,
@@ -575,68 +592,80 @@ function sandiAcak() {
   return [...crypto.getRandomValues(new Uint32Array(10))].map(n => huruf[n % huruf.length]).join('');
 }
 
+function serahkanSandi(akun) {
+  bukaDialog('Serahkan data masuk ini', h('p', { class: 'redup' }, 'Password hanya tampil sekali. Pemilik akun membuat password sendiri saat pertama masuk.'),
+    akun.map(([username, sandi]) => h('dl', {}, h('dt', {}, 'Username'), h('dd', { class: 'nomor' }, akunLengkap(username)), h('dt', {}, 'Password'), h('dd', { class: 'nomor' }, sandi))),
+    tombol('Sudah dicatat', () => dialog.close(), { gaya: 'utama' }));
+}
+
 async function halamanAkun(main) {
-  const daftar = h('div', { class: 'lembar' }, kerangka(3));
-  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), daftar));
+  const daftar = h('div', { class: 'lembar' }, kerangka(3)), baku = h('div', { class: 'baku' });
+  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku, daftar));
 
   const muat = async () => {
     try {
       const akun = await minta('akun.daftar');
+      const kurang = Object.keys(AKUN_BAKU).filter(u => (superAdmin() || AKUN_BAKU[u][0] === 'fo') && !akun.some(a => a.username === u));
+      baku.replaceChildren(...kurang.length ? [h('p', { class: 'redup kecil' }, 'Akun baku yang belum ada. Bila sudah ada akun lama untuk tugas itu, klik Edit pada akun lamanya lalu ganti namanya, agar surat lamanya ikut.'),
+        h('div', { class: 'deret' }, kurang.map(u => tombol('Buat ' + akunLengkap(u), () => form(null, u), { i: 'user-plus' })))] : []);
       daftar.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Nama', 'Peran', 'Status', ''].map(t => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, akun.map(a => h('tr', {},
           h('td', {}, h('b', {}, a.nama), h('div', { class: 'redup kecil' }, akunLengkap(a.username)), a.lama?.length > 0 && h('div', { class: 'redup kecil' }, `Pengganti ${a.lama.join(', ')}`)),
-          h('td', {}, PERAN[a.peran], a.berakhir && h('div', { class: 'redup kecil' }, 'Sampai ' + tgl(a.berakhir))),
+          h('td', {}, PERAN[a.peran].replace(/ \(.*/, ''), a.berakhir && h('div', { class: 'redup kecil' }, 'Sampai ' + tgl(a.berakhir))),
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
-          h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && tombol('Pindah ke nama bidang', () => pindah(a)))
+          h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
             : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('span', { class: 'redup kecil' }, 'Diatur super admin')
-            : h('div', { class: 'deret' }, tombol('Ubah', () => form(a)), a.lama && a.aktif === 'ya' && tombol('Pindah ke nama bidang', () => pindah(a)), tombol('Atur ulang password', () => aturUlang(a)))))))));
+            : h('div', { class: 'deret' }, tombol('Edit', () => form(a), { i: 'pencil-simple' }), tombol('Ganti Password', () => aturUlang(a)))))))));
     } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
 
   const serahkan = (username, sandi) => {
-    bukaDialog('Serahkan data masuk ini', h('p', { class: 'redup' }, 'Password hanya tampil sekali. Pemilik akun membuat password sendiri saat pertama masuk.'),
-      h('dl', {}, h('dt', {}, 'Username'), h('dd', { class: 'nomor' }, akunLengkap(username)), h('dt', {}, 'Password'), h('dd', { class: 'nomor' }, sandi)),
-      tombol('Sudah dicatat', () => dialog.close(), { gaya: 'utama' }));
+    serahkanSandi([[username, sandi]]);
     muat();
   };
 
-  const form = a => {
+  const isianBidang = (nilai, lain) => input('username', { value: nilai, autocomplete: 'off', autocapitalize: 'none', pattern: POLA_BIDANG, title: KET_BIDANG, ...lain });
+  const form = (a, tetap = AKUN_BAKU[a?.username] && a.username) => {
     const berakhir = isian('Akun berlaku sampai', input('berakhir', { type: 'date', value: a?.berakhir || '' }));
-    const peran = pilih('peran', Object.entries(PERAN).filter(([k]) => superAdmin() || !['admin', 'super'].includes(k)), a?.peran || 'petugas', { onchange: () => atur() });
+    const peran = pilih('peran', Object.entries(PERAN).filter(([k]) => tetap ? k === AKUN_BAKU[tetap][0] : superAdmin() || !['admin', 'super'].includes(k)), a?.peran || AKUN_BAKU[tetap]?.[0] || 'petugas', { onchange: () => atur() });
     const atur = () => { const tamu = peran.value === 'tamu'; berakhir.hidden = !tamu; berakhir.querySelector('input').disabled = !tamu; };
     atur();
-    bukaDialog(a ? 'Ubah akun ' + akunLengkap(a.username) : 'Tambah akun', formulir([
-      isian('Nama', input('nama', { value: a?.nama || '', maxlength: 100, autocomplete: 'off' })),
-      !a && isian('Bidang', input('username', { autocomplete: 'off', autocapitalize: 'none', pattern: POLA_BIDANG, title: KET_BIDANG }), `Contoh: sekretariat, lalu masuk sebagai ${akunLengkap('sekretariat')}. Untuk akun per orang: sekretariat.budi`),
+    bukaDialog(a ? 'Edit akun ' + akunLengkap(a.username) : 'Tambah akun', formulir([
+      isian('Nama', input('nama', { value: a?.nama || AKUN_BAKU[tetap]?.[1] || '', maxlength: 100, autocomplete: 'off' })),
+      isian('Bidang', isianBidang(a?.username || tetap || '', { readonly: !!tetap || (a && !(a.lama && a.aktif === 'ya')) }), tetap ? 'Nama akun baku tidak dapat diganti.' : a ? `Setelah @, menjadi ${opd}@bidang. Jika diganti, akun mendapat password baru dan surat lamanya ikut pindah.` : `Contoh: sekretariat, lalu masuk sebagai ${akunLengkap('sekretariat')}. Untuk akun per orang: sekretariat.budi`),
       isian('Peran', peran), berakhir,
       a && isian('Status', pilih('aktif', [['ya', 'Aktif'], ['tidak', 'Nonaktif']], a.aktif))
     ], a ? 'Simpan' : 'Buat akun', async f => {
-      if (a) { await minta('akun.ubah', { ...f, username: a.username }); dialog.close(); kabari('Akun disimpan'); return muat(); }
-      const sandi = sandiAcak();
       const username = f.username.trim().toLowerCase();
+      if (a) {
+        await minta('akun.ubah', { ...f, username: a.username });
+        if (username !== a.username && f.aktif === 'ya') return pindah({ ...a, nama: f.nama }, username);
+        dialog.close(); kabari('Akun disimpan'); return muat();
+      }
+      const sandi = sandiAcak();
       await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi) });
       serahkan(username, sandi);
     }));
   };
 
   // Surat lama tetap milik akun barunya. Akun yang dipindahkan tidak bisa dipakai masuk lagi.
-  const pindah = a => {
-    const diri = a.username === D.pengguna.username;
-    bukaDialog('Pindahkan ' + akunLengkap(a.username), h('p', { class: 'redup' }, `Surat yang dibuat ${a.nama} tetap bisa dikoreksi dari akun barunya. Akun lama berhenti berlaku. Nomor surat dan QR tidak berubah.`), formulir([
-      isian('Bidang', input('bidang', { autocomplete: 'off', autocapitalize: 'none', pattern: POLA_BIDANG, title: KET_BIDANG }), `Contoh: sekretariat, lalu masuk sebagai ${akunLengkap('sekretariat')}`),
-      isian('Nama', input('nama', { value: a.nama, maxlength: 100, autocomplete: 'off' })), diri && sandiBaru('Password baru')
-    ], 'Pindahkan akun', async f => {
-      const bidang = f.bidang.trim().toLowerCase(), sandi = diri ? f.sandi : sandiAcak();
-      const data = { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, sandi) };
-      const r = await minta('akun.pindah', data);
-      if (r.token) { simpanSesi(r.token); dialog.close(); await mulai(); return kabari('Akun Anda sekarang ' + akunLengkap(bidang)); }
-      if (!r.ada) return serahkan(bidang, sandi);
-      bukaDialog('Gabungkan akun', h('p', {}, `${akunLengkap(bidang)} sudah ada (${r.nama}). Surat buatan ${a.nama} akan bisa dikoreksi oleh akun itu, dan ${akunLengkap(a.username)} berhenti berlaku.`),
-        formulir([], 'Gabungkan', async () => { await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); await muat(); }));
-    }));
+  const pindah = async (a, bidang) => {
+    const sandi = sandiAcak(), data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi) };
+    const r = await minta('akun.pindah', data);
+    if (!r.ada) return serahkan(bidang, sandi);
+    bukaDialog('Gabungkan akun', h('p', {}, `${akunLengkap(bidang)} sudah ada (${r.nama}). Surat buatan ${a.nama} akan bisa dikoreksi oleh akun itu, dan ${akunLengkap(a.username)} berhenti berlaku.`),
+      formulir([], 'Gabungkan', async () => { await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); await muat(); }));
   };
+  const pindahDiri = a => bukaDialog('Ganti username ' + akunLengkap(a.username), h('p', { class: 'redup' }, 'Username lama berhenti berlaku. Surat, nomor, dan QR tidak berubah.'), formulir([
+    isian('Bidang', isianBidang(superAdmin() ? 'amd.udin' : a.peran === 'admin' ? 'subag.umum' : ''), `Setelah @, menjadi ${opd}@bidang`),
+    isian('Nama', input('nama', { value: a.nama, maxlength: 100, autocomplete: 'off' })), sandiBaru('Password baru')
+  ], 'Ganti username', async f => {
+    const bidang = f.username.trim().toLowerCase();
+    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi) });
+    simpanSesi(r.token); dialog.close(); await mulai(); kabari('Akun Anda sekarang ' + akunLengkap(bidang));
+  }));
 
-  const aturUlang = a => bukaDialog('Atur ulang password ' + akunLengkap(a.username), h('p', {}, `Password lama ${a.nama} tidak berlaku lagi dan sesi yang sedang terbuka akan berakhir.`),
+  const aturUlang = a => bukaDialog('Ganti Password ' + akunLengkap(a.username), h('p', {}, `Password lama ${a.nama} tidak berlaku lagi dan sesi yang sedang terbuka akan berakhir.`),
     formulir([], 'Buat password baru', async () => {
       const sandi = sandiAcak();
       await minta('akun.sandi', { username: a.username, sandi: await turunkan(a.username, sandi) });
@@ -722,6 +751,29 @@ const JENIS = { umum: 'Umum: penerima dan perihal', sk: 'SK: tentang', cuti: 'Cu
 
 const TAB_ATUR = [['akun', 'Akun', 'users'], ['pegawai', 'Data pegawai', 'users-three'], ['kode', 'Kode surat', 'hash'], ['naskah', 'Template surat', 'note-pencil'], ['kop', 'Kop dan penandatangan', 'signature'], ['buku', 'Buku dan berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise'], ['profil', 'Profil OPD', 'buildings']];
 
+// Bilah tab dengan panah kiri dan kanan, hanya tampil bila tabnya tidak muat.
+function tabGeser(nav) {
+  const panah = (i, label, arah) => tombolIkon(i, label, () => nav.scrollBy({ left: arah * nav.clientWidth * .7, behavior: tenang() ? 'auto' : 'smooth' }));
+  const kiri = panah('caret-left', 'Geser tab ke kiri', -1), kanan = panah('caret-right', 'Geser tab ke kanan', 1);
+  const atur = () => {
+    // Diukur dari wadahnya, bukan dari nav, karena lebar nav berubah saat panah muncul.
+    kiri.hidden = kanan.hidden = nav.scrollWidth <= el.clientWidth;
+    kiri.disabled = nav.scrollLeft <= 1;
+    kanan.disabled = nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1;
+  };
+  const el = h('div', { class: 'tab-geser' }, kiri, nav, kanan);
+  nav.addEventListener('scroll', atur, { passive: true });
+  new ResizeObserver(atur).observe(el);
+  return el;
+}
+
+// Super admin berpindah antar-OPD tanpa keluar. OPD yang belum dimasuki meminta login di servernya sendiri.
+const pilihanOpd = () => superAdmin() && Object.keys(DAFTAR_OPD).length > 1 && pilih('opd', Object.keys(DAFTAR_OPD).map(o => [o, o.toUpperCase()]), opd, { 'aria-label': 'OPD', onchange: async e => {
+  const lama = opd;
+  pilihOpd(e.target.value);
+  try { pegawai = null; await mulai(); } catch (err) { if (!D) return; pilihOpd(lama); e.target.value = lama; kabari(err.message); }
+} });
+
 function halamanAtur(main) {
   const bagian = (judul, aksi, ...isi) => h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, judul), aksi), ...isi);
   const tabel = (kepala, baris) => h('div', { class: 'lembar' }, h('table', {}, h('thead', {}, h('tr', {}, kepala.map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, baris)));
@@ -734,6 +786,9 @@ function halamanAtur(main) {
     !k && isian('Bentuk isian', pilih('jenis', Object.entries(JENIS)), 'Tidak dapat diubah setelah dibuat'),
     isian('Status', pilih('aktif', [['ya', 'Dipakai'], ['tidak', 'Tidak dipakai lagi']], k?.aktif || 'ya'))
   ], 'Simpan', f => simpan('kode.simpan', { ...f, kode: k?.kode || f.kode, baru: !k }, 'Kode disimpan')));
+
+  const formHapusKode = k => bukaDialog(`Hapus kode ${k.kode}`, h('p', {}, `${k.kode} ${k.nama} hilang dari pilihan. Kode yang sudah punya surat tidak bisa dihapus.`),
+    formulir([], 'Hapus kode', () => simpan('kode.hapus', { kode: k.kode }, 'Kode dihapus'), 'trash'));
 
   const formBuka = t => bukaDialog(`Buka buku ${t}`, h('p', { class: 'redup' }, 'Buku terbuka selama 24 jam, lalu terkunci lagi dengan sendirinya. Pembukaan ini tercatat.'),
     formulir(isian('Alasan', input('alasan', { maxlength: 300 })), 'Buka 24 jam', f => simpan('tahun.buka', { ...f, tahun: t }, `Buku ${t} dibuka`)));
@@ -759,8 +814,8 @@ function halamanAtur(main) {
   // Tab ada di alamat (#atur=libur), jadi tetap terbuka setelah menyimpan dan tombol kembali berfungsi.
   const diminta = location.hash.split('=')[1];
   const pilihan = TAB_ATUR.some(([k]) => k === diminta) && (D.naskah || !['naskah', 'kop'].includes(diminta)) ? diminta : 'akun';
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan')),
-    h('nav', { class: 'tab', 'aria-label': 'Bagian pengaturan' }, TAB_ATUR.filter(([k]) => (k !== 'profil' || D.profil) && (!['naskah', 'kop'].includes(k) || D.naskah)).map(([k, nama, i]) => h('a', { href: '#atur=' + k, 'aria-current': k === pilihan && 'page' }, ikon(i, k === pilihan), nama))));
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan'), pilihanOpd()),
+    tabGeser(h('nav', { class: 'tab', 'aria-label': 'Bagian pengaturan' }, TAB_ATUR.filter(([k]) => (k !== 'profil' || D.profil) && (!['naskah', 'kop'].includes(k) || D.naskah)).map(([k, nama, i]) => h('a', { href: '#atur=' + k, 'aria-current': k === pilihan && 'page' }, ikon(i, k === pilihan), nama)))));
   const aktif = main.querySelector('.tab [aria-current]');
   aktif.parentNode.scrollLeft = aktif.offsetLeft - aktif.parentNode.offsetLeft - 40;
 
@@ -771,7 +826,7 @@ function halamanAtur(main) {
       tabel(['Kode', 'Nama', 'Status', ''], [...D.kode].sort((a, b) => a.kode.localeCompare(b.kode)).map(k => h('tr', {},
         h('td', { class: 'nomor' }, k.kode), h('td', {}, k.nama),
         h('td', {}, h('span', { class: 'tanda ' + (k.aktif === 'ya' ? 'ok' : '') }, k.aktif === 'ya' ? 'Dipakai' : 'Tidak dipakai')),
-        h('td', {}, tombol('Ubah', () => formKode(k)))))))),
+        h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => formKode(k)), tombol('Hapus', () => formHapusKode(k), { gaya: 'bahaya' })))))))),
     buku: () => { main.append(bagian('Buku per tahun', null, tabel(['Tahun', 'Status', ''], D.tahun.map(t => h('tr', {},
       h('td', { class: 'nomor' }, String(t.tahun)),
       h('td', {}, h('span', { class: 'tanda ' + (t.terkunci ? '' : 'ok') }, t.terkunci ? 'Terkunci' : t.tahun === kini ? 'Berjalan' : 'Dibuka sementara'),
@@ -803,10 +858,13 @@ function halamanAtur(main) {
         isian('Alamat di kop kepala daerah', input('alamat_kepala', { value: D.profil.alamat_kepala, maxlength: 300, required: false }))],
         isian('Hari kerja', pilih('sabtu', HARI_KERJA, D.profil.sabtu))
       ], 'Simpan profil', f => simpan('profil.simpan', f, 'Profil disimpan'))),
-      bagian('Lanjutkan nomor lama', null, h('p', { class: 'redup kecil' }, `Untuk OPD yang pindah di tengah tahun: isi nomor urut terakhir yang sudah dipakai pada ${kini}. Hanya bisa sebelum kode itu punya nomor di SINUDIN.`), h('br'), formulir([
+      !superAdmin() && bagian('Lanjutkan nomor lama', null, h('p', { class: 'redup kecil' }, `Untuk OPD yang pindah di tengah tahun: isi nomor urut terakhir yang sudah dipakai pada ${kini}. Hanya bisa sebelum kode itu punya nomor di SINUDIN.`), h('br'), formulir([
         isian('Kode', pilih('kode', D.kode.filter(k => k.aktif === 'ya').map(k => [k.kode, `${k.kode} ${k.nama}${D.awal[k.kode] ? ` (lanjut dari ${D.awal[k.kode]})` : ''}`]))),
         isian('Nomor urut terakhir', input('urut', { type: 'number', min: 0, max: 99999 }))
-      ], 'Simpan nomor', f => simpan('nomor.awal', f, 'Nomor awal disimpan')))),
+      ], 'Simpan nomor', f => simpan('nomor.awal', f, 'Nomor awal disimpan'))) || '',
+      !superAdmin() && Object.keys(D.awal).length > 0 && bagian('Nomor lama yang sudah diisi', null, h('p', { class: 'redup kecil' }, 'Bisa dihapus selama kodenya belum punya nomor di SINUDIN tahun ini.'), h('br'),
+        tabel(['Kode', 'Nomor urut terakhir', ''], Object.entries(D.awal).map(([k, n]) => h('tr', {}, h('td', { class: 'nomor' }, k), h('td', { 'data-nama': 'Nomor urut terakhir' }, String(n)),
+          h('td', {}, tombol('Hapus', () => langsung('nomor.awalHapus', { kode: k }, 'Nomor lama dihapus'), { gaya: 'bahaya' })))))) || ''),
     catatan: () => { main.append(bagian('Catatan perubahan', null, log)); muatLog(); }
   };
 

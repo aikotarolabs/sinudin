@@ -71,6 +71,11 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .bidang { position: relative; height: min(58vh, 520px); border-radius: 10px; overflow: hidden; background: var(--biru-tua); touch-action: none; }
 progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .centang { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.sandi { position: relative; display: grid; }
+.sandi input { padding-right: 48px; }
+.sandi .tombol { position: absolute; inset: 0 0 0 auto; min-height: 0; border: 0; background: none; box-shadow: none; }
+.baku:not(:empty) { display: grid; gap: 10px; margin-bottom: 20px; }
+td .centang .hp { display: none; }
 .centang input { width: 20px; min-height: 20px; height: 20px; margin: 2px 0 0; flex: none; }
 .langkah { margin: 0 0 18px; padding-left: 20px; display: grid; gap: 12px; }
 .langkah .deret { margin-top: 8px; }
@@ -121,6 +126,8 @@ progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .saya .tombol:hover { background: #ffffff99; }
 main { padding: 32px 36px 64px; min-width: 0; outline: 0; }
 .kepala { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+
+.kepala > select { width: auto; }
 
 /* Buat nomor */
 .buat { display: grid; grid-template-columns: minmax(0, 640px) minmax(240px, 320px); gap: 40px; align-items: start; }
@@ -203,6 +210,10 @@ td.tgl { white-space: nowrap; }
 .nomor-halaman .angka .tombol { min-width: 40px; padding: 0 6px; font-variant-numeric: tabular-nums; }
 .nomor-halaman .tombol:disabled { opacity: .4; cursor: default; }
 .tab { display: flex; gap: 4px; margin-bottom: 28px; overflow-x: auto; border-bottom: 1px solid var(--garis); scrollbar-width: none; }
+.tab-geser { display: flex; align-items: center; gap: 6px; margin-bottom: 28px; }
+.tab-geser .tab { flex: 1; min-width: 0; margin: 0; }
+.tab-geser .tombol { flex: none; }
+.tab-geser .tombol:disabled { opacity: .35; cursor: default; }
 .tab a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; white-space: nowrap; color: var(--redup); text-decoration: none; font-weight: 550; border-bottom: 3px solid transparent; }
 .tab a:hover { color: var(--tinta); }
 .tab a[aria-current] { color: var(--tinta); font-weight: 700; border-color: var(--biru); }
@@ -333,6 +344,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   tr:last-child { border-bottom: 0; }
   td { padding: 2px 0; border: 0; }
   td:empty { display: none; }
+  td .centang .hp { display: inline; }
   td[data-nama]::before { content: attr(data-nama) ": "; color: var(--redup); }
   td:last-child > .tombol, td > .deret { float: none; margin-top: 6px; }
   dl { grid-template-columns: 1fr; gap: 2px; }

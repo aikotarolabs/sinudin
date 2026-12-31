@@ -12,7 +12,7 @@ Sistem Numerasi Naskah Dinas, Dinas Pendidikan Kabupaten Solok Selatan.
 2. Jalankan fungsi `siapkan` dan izinkan aksesnya. Kode pemasangan tertulis di log eksekusi.
 3. Deploy sebagai aplikasi web: dijalankan sebagai pemilik, dapat diakses siapa saja. Login tetap diperiksa di setiap permintaan.
 4. Isi alamat aplikasi web di `docs/config.js`.
-5. Aktifkan GitHub Pages dari folder `docs`, buka situsnya, lalu buat akun pertama (super admin) dengan kode pemasangan. Pada pemasangan lama, `siapkan` mengangkat akun pertama menjadi super admin.
+5. Aktifkan GitHub Pages dari folder `docs`, buka situsnya, lalu buat akun super admin (`amd.udin`) dengan kode pemasangan. Akun `subag.umum` dan `pelayanan` ikut dibuat; password sementaranya tampil sekali. Pada pemasangan lama, `siapkan` mengangkat akun pertama menjadi super admin.
 
 Saat memperbarui server, pilih Kelola deployment, Edit, Versi baru, agar alamatnya tidak berubah. Jika tab atau folder baru ditambahkan di `siapkan`, jalankan lagi fungsinya; data yang ada tidak berubah.
 
@@ -24,8 +24,8 @@ Satu OPD, satu akun Google resmi, satu pasang server. Situsnya tetap satu.
 2. Jalankan `siapkan`, izinkan aksesnya, catat kode pemasangan di log.
 3. Deploy sebagai aplikasi web: dijalankan sebagai pemilik, dapat diakses siapa saja. Salin alamatnya.
 4. Di `docs/config.js`, tambahkan satu baris pada `SINUDIN_OPD`, misalnya `dinkes: 'https://script.google.com/macros/s/.../exec',` (huruf kecil, menjadi awalan akun, tidak boleh diganti setelah dipakai karena ikut tercetak di QR).
-5. Buka `https://sinudin.pages.dev/?opd=dinkes`, buat akun admin pertama beserta nama OPD, singkatan nomor, dan hari kerja.
-6. Di Pengaturan, periksa Kode surat, Disposisi, Hari libur, Data pegawai, dan kop (Buku dan berkas). Bila pindah di tengah tahun, isi "Lanjutkan nomor lama" di Profil OPD sebelum membuat nomor.
+5. Buka `https://sinudin.pages.dev/?opd=dinkes`, buat akun super admin beserta nama OPD, singkatan nomor, dan hari kerja. Catat password sementara `dinkes@subag.umum` dan `dinkes@pelayanan` yang tampil sesudahnya.
+6. Di Pengaturan, periksa Kode surat, Disposisi, Hari libur, Data pegawai, dan kop (Buku dan berkas). Bila pindah di tengah tahun, isi "Lanjutkan nomor lama" di Profil OPD dengan akun `subag.umum` sebelum membuat nomor. Salah isi bisa dihapus selama kodenya belum punya nomor.
 
 Setiap `server/Kode.js` berubah, salin ke proyek tiap OPD dan buat versi baru.
 
@@ -33,17 +33,27 @@ Setiap `server/Kode.js` berubah, salin ke proyek tiap OPD dan buat versi baru.
 
 Semua OPD, termasuk Disdik, masuk dengan `opd@bidang`, misalnya `disdik@sekretariat` atau `dinkes@umum`. Bagian sebelum `@` memilih server dari `SINUDIN_OPD`, bagian sesudahnya nama akun di tab "Akun". Untuk akun per orang dalam satu bidang, pakai titik: `disdik@sekretariat.budi`.
 
-Akun lama Disdik tetap bisa masuk dengan nama lama, dengan atau tanpa `disdik@`. Admin memindahkannya satu per satu di Pengaturan, Akun, "Pindah ke nama bidang". Akun lama dinonaktifkan, dan suratnya tetap bisa dikoreksi dari akun baru. Nomor dan QR tidak berubah.
+| Akun | Peran | Tugas |
+| --- | --- | --- |
+| `opd@amd.udin` | Super admin | Mengatur dan memeriksa semua pengaturan, akun admin, lambang negara, dan mengoreksi surat tahun mana pun. Tidak membuat nomor atau mencatat surat masuk. Bila OPD lebih dari satu, pindah OPD dari judul Pengaturan; tiap OPD punya login sendiri |
+| `opd@subag.umum` | Admin dinas | Pengaturan OPD, akun bidang, nomor surat keluar, dan surat masuk. Hanya akun ini yang menghapus pegawai dan mengisi atau menghapus nomor lama |
+| `opd@pelayanan` | Operator pelayanan | Nomor surat keluar dan surat masuk |
+| `opd@namabidang` | Operator bidang | Nomor surat keluar |
 
-## Tulis surat
+Tiga akun pertama adalah akun baku (`AKUN_BAKU`): perannya tetap dan namanya tidak bisa diganti.
 
-Buat nomor, tab "Tulis surat": pilih jenis naskah, isi formulir, lalu nomor terbit dari buku yang sama dengan "Nomor saja". Surat yang baru diberi nomor juga bisa ditulis menyusul dari rinciannya.
+Akun lama Disdik tetap bisa masuk dengan nama lama, dengan atau tanpa `disdik@`. Namanya diganti satu per satu di Pengaturan, Akun, Edit; akun sendiri lewat "Ganti username". Akun mendapat password baru karena password terikat pada username. Akun lama dinonaktifkan, dan suratnya tetap bisa dikoreksi dari akun baru. Nomor dan QR tidak berubah.
+
+## Buat Surat
+
+Menu "Buat Surat": pilih jenis naskah, isi formulir, lalu nomor terbit dari buku yang sama dengan "Buat nomor". Surat yang baru diberi nomor juga bisa ditulis menyusul dari rinciannya.
 
 - 28 format bawaan mengikuti Lampiran Permendagri 1/2023 dan ada di `docs/naskah-bawaan.js`. Admin mengubah, menyembunyikan, atau menambah format di Pengaturan, Template surat, tanpa mengubah kode. Perubahan tiap OPD tersimpan di tab "Template" Sheet-nya sendiri.
+- Nota Dinas tidak dicentang secara bawaan karena tidak dipakai lagi di Solok Selatan. Centang "Pakai" di Template surat untuk memunculkannya.
 - Memo, lembar disposisi, laporan, notula, dan format lain tanpa nomor hanya dicetak, tidak disimpan.
 - Tiap surat menyimpan salinan template, kop, dan penandatangannya (tab "Naskah"), jadi surat lama tidak ikut berubah.
 - Surat bersifat Terbatas, Rahasia, dan Sangat Rahasia hanya bisa dibuka pembuatnya dan admin.
-- Pengaturan, Kop dan penandatangan: logo, lambang negara untuk kop kepala daerah, dan daftar pejabat. Lambang negara tidak disertakan di repo.
+- Pengaturan, Kop dan penandatangan: logo, lambang negara untuk kop kepala daerah, dan daftar pejabat. Lambang negara sudah terpasang (`docs/gambar/garuda.png`) dan hanya bisa diganti super admin. Kop Sekretariat Daerah dipilih per template (`KOP_SETDA` di `docs/naskah.js`).
 - Pengaturan, Profil OPD: pola nomor, misalnya `{kode}/{urut:3}/{akhiran}/{opd}/{bulan}/{tahun}`, tempat, dan nama kepala daerah. Pola baru hanya berlaku untuk nomor berikutnya.
 
 Server lama tetap melayani situs baru; menu ini muncul setelah `server/Kode.js` baru disalin, `siapkan` dijalankan, dan versi baru dibuat.
@@ -58,7 +68,7 @@ Server lama tetap melayani situs baru; menu ini muncul setelah `server/Kode.js` 
 
 ## Pegawai dan sisa cuti
 
-- Data pegawai ada di tab "Pegawai", dikenali lewat NIP. Admin memperbaruinya di Pengaturan, Data pegawai, dari berkas Daftar Urut Kepangkatan (.xlsx) SIMPEG. Pegawai yang tidak ada lagi dinonaktifkan, bukan dihapus. Jangan menaruh data pegawai di repo ini.
+- Data pegawai ada di tab "Pegawai", dikenali lewat NIP. Admin memperbaruinya di Pengaturan, Data pegawai, dari berkas Daftar Urut Kepangkatan (.xlsx) SIMPEG. Pegawai yang tidak ada lagi dinonaktifkan, bukan dihapus. Tombol Hapus hanya untuk data salah masuk yang belum punya catatan cuti. Jangan menaruh data pegawai di repo ini.
 - Sisa cuti awal tahun diisi sekali per NIP per tahun di tab "Saldo Cuti" (selama masa uji "Uji Saldo Cuti"). Sisa saat ini selalu dihitung dari surat 850 yang aktif, tidak disimpan.
 - Cuti tahunan diminta paling lambat H-7, tidak terencana paling lambat hari H. Keduanya bisa dikoreksi sebelum cuti dimulai.
 - Dasar: Peraturan BKN 24/2017 (PNS) dan 7/2022 (PPPK): 12 hari kerja, sampai 18 dengan sisa tahun lalu, sampai 24 bila dua tahun tidak dipakai atau ditangguhkan. Lebih dari 12 wajib melampirkan bukti. H-7 mengikuti SIMPEG Solok Selatan.

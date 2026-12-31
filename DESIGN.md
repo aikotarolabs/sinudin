@@ -22,4 +22,4 @@
 
 **Sampul buku rekap:** sewarna halaman masuk (songket vektor, gunung, menara, tepi sobek), memenuhi A4 tanpa tepi putih. Judul dan tahun di pita kuning selebar kertas; isi mulai 2,5 cm dari kiri karena tepi itu dijilid.
 
-**Logo SINUDIN:** di web memakai `docs/gambar/sinudin.webp` (bergerak, 3 detik, latar transparan); `sinudin.png` menjadi pengganti diam bila perangkat meminta gerakan dikurangi. Ikon tab dan ikon instal memakai `ikon.png`: 1:1, latar putih, aman bila dipotong bulat.
+**Logo SINUDIN:** di web memakai `docs/gambar/sinudin.webp` (bergerak, 3 detik, latar transparan); `sinudin.png` menjadi pengganti diam bila perangkat meminta gerakan dikurangi. Ikon tab dan ikon instal memakai `ikon.png`: 1:1, latar transparan.

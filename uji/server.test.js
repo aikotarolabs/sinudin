@@ -4,8 +4,26 @@ const buatServer = require('./tiruan');
 const acak = t => crypto.createHash('sha256').update(t).digest('hex');
 const jam = t => Date.parse(t + '+07:00');
 
+// Akun "admin" di uji ini super admin, yang tidak boleh menerbitkan nomor. Untuk aksi itu, permintaannya dikirim sebagai admin dinas.
+function denganDinas(s) {
+  const { konteks: k, kirim } = s;
+  s.kirim = (aksi, data, token) => {
+    if (['surat.buat', 'agenda.buat', 'nomor.awal'].includes(aksi) && token && JSON.parse(Buffer.from(token.split('.')[0], 'base64url')).u === 'admin') {
+      if (!k.cariAkun('subag.umum')) {
+        const sibuk = s.keadaan.terkunci;
+        s.keadaan.terkunci = false;
+        k.denganKunci(() => k.tambah(k.tabAkun(), k.KOLOM.akun, k.akunBaru({ username: 'subag.umum', nama: 'Umum', sandi: acak('u') }, 'admin', 'tidak')));
+        s.keadaan.terkunci = sibuk;
+      }
+      token = k.buatToken(k.cariAkun('subag.umum'));
+    }
+    return kirim(aksi, data, token);
+  };
+  return { ...s, kirimAsli: kirim };
+}
+
 function siap(waktu = '2027-03-01T09:00:00') {
-  const s = buatServer();
+  const s = denganDinas(buatServer());
   s.keadaan.sekarang = jam(waktu);
   const ya = (aksi, data, token) => { const r = s.kirim(aksi, data, token); assert.ok(r.ok, `${aksi}: ${r.pesan} ${s.keadaan.galat || ''}`); return r.data; };
   const tidak = (aksi, data, token, pola) => { const r = s.kirim(aksi, data, token); assert.equal(r.ok, false, aksi + ' seharusnya ditolak'); assert.match(r.pesan, pola); return r; };
@@ -18,7 +36,7 @@ function siap(waktu = '2027-03-01T09:00:00') {
   return { ...s, ya, tidak, admin, orang };
 }
 const opdBaru = () => {
-  const s = buatServer();
+  const s = denganDinas(buatServer());
   s.keadaan.sekarang = jam('2027-03-01T09:00:00');
   const r = s.kirim('pasang', { kode: s.keadaan.prop.KODE_PASANG, username: 'admin', nama: 'Admin', sandi: acak('a'), opd: 'Dinas Kesehatan', singkatan: 'dinkes', sabtu: 'tidak' });
   assert.ok(r.ok, r.pesan);
@@ -809,4 +827,52 @@ test('akun lama pindah ke bidang: hak atas surat lamanya ikut, akun lama berhent
   // Super admin memindahkan akunnya sendiri dan tetap masuk.
   const t = ya('akun.pindah', { username: 'admin', bidang: 'pengelola', nama: 'Pengelola', sandi: acak('p') }, admin).token;
   assert.equal(ya('awal', {}, t).pengguna.peran, 'super'); tidak('awal', {}, admin, /Sesi berakhir/);
+});
+
+test('super admin mengatur tanpa menerbitkan nomor, akun baku perannya tetap', () => {
+  const { kirimAsli, ya, tidak, admin, orang } = siap();
+  const dinas = orang('subag.umum', 'admin'), fo = orang('pelayanan', 'fo');
+  for (const aksi of ['surat.buat', 'agenda.buat', 'nomor.awal', 'nomor.awalHapus', 'pegawai.hapus']) assert.equal(kirimAsli(aksi, umum(), admin).jenis, 'HAK', aksi);
+  const f = umum(); ya('surat.buat', f, dinas); ya('surat.ubah', { ...f, tahun: 2027, pihak: 'Dikoreksi' }, admin);
+  ya('kop.simpan', { baris: ['A', 'B'] }, admin);
+
+  tidak('akun.buat', { username: 'amd.udin', nama: 'X', peran: 'petugas', sandi: acak('x') }, dinas, /akun baku/);
+  tidak('akun.ubah', { username: 'pelayanan', nama: 'P', peran: 'petugas', aktif: 'ya' }, dinas, /akun baku/);
+  tidak('akun.pindah', { username: 'pelayanan', bidang: 'depan', nama: 'P', sandi: acak('x') }, dinas, /tidak dapat diganti/);
+  const baru = ya('akun.pindah', { username: 'admin', bidang: 'amd.udin', nama: 'Udin', sandi: acak('n') }, admin).token;
+  assert.equal(ya('awal', {}, baru).pengguna.peran, 'super');
+
+  const gambar = nama => ({ nama, isi: 'data:image/png;base64,AAAA' });
+  tidak('gambar.simpan', gambar('lambang'), dinas, /super admin/); ya('gambar.simpan', gambar('lambang'), baru); ya('gambar.simpan', gambar('logo'), dinas);
+  for (const t of [dinas, fo]) tidak('kode.hapus', { kode: '420' }, t, t === fo ? /hak/ : /sudah punya surat/);
+});
+
+test('pemasangan baru membuat ketiga akun baku', () => {
+  const s = buatServer();
+  s.keadaan.sekarang = jam('2027-03-01T09:00:00');
+  const r = s.kirim('pasang', { kode: s.keadaan.prop.KODE_PASANG, username: 'amd.udin', nama: 'Udin', sandi: acak('a'), baku: { 'subag.umum': acak('u'), pelayanan: acak('p'), penyusup: acak('x') } });
+  assert.ok(r.ok, r.pesan);
+  assert.deepEqual(s.kirim('akun.daftar', {}, r.data.token).data.map(a => [a.username, a.peran]), [['amd.udin', 'super'], ['subag.umum', 'admin'], ['pelayanan', 'fo']]);
+  const t = s.kirim('masuk', { username: 'pelayanan', sandi: acak('p') }).data.token;
+  assert.equal(s.kirim('surat.daftar', { tahun: 2027 }, t).jenis, 'GANTI_SANDI');
+});
+
+test('hapus kode, pegawai, dan nomor lama hanya bila belum terpakai', () => {
+  const { ya, tidak, admin, orang, konteks } = siap();
+  const dinas = orang('subag.umum', 'admin');
+  ya('nomor.awal', { kode: '420', urut: 120 }, dinas); ya('nomor.awal', { kode: '020', urut: 7 }, dinas);
+  ya('nomor.awalHapus', { kode: '420' }, dinas); tidak('nomor.awalHapus', { kode: '420' }, dinas, /tidak ditemukan/);
+  assert.equal(ya('surat.buat', umum(), dinas).nomor, '420/01/DISDIK/2027');
+  assert.equal(ya('surat.buat', umum({ kode: '020' }), dinas).nomor, '020/08/DISDIK/2027');
+  tidak('nomor.awalHapus', { kode: '020' }, dinas, /sudah punya nomor/);
+
+  tidak('kode.hapus', { kode: '420' }, dinas, /sudah punya surat/);
+  ya('nomor.awal', { kode: '900', urut: 5 }, dinas); ya('kode.hapus', { kode: '900' }, admin);
+  const awal = ya('awal', {}, dinas); assert.ok(!awal.kode.some(k => k.kode === '900')); assert.equal(awal.awal['900'], undefined);
+
+  const [a, b] = ['198501012010012001', '198001012005011002'];
+  for (const nip of [a, b]) ya('pegawai.simpan', { nip, nama: 'P' + nip, aktif: 'ya', baru: true }, dinas);
+  ya('cuti.saldo', { nip: a, tahun: 2027, awal: 12 }, dinas);
+  tidak('pegawai.hapus', { nip: a }, dinas, /punya catatan cuti/); ya('pegawai.hapus', { nip: b }, dinas);
+  assert.deepEqual(ya('pegawai.daftar', {}, dinas).map(x => x[0]), [a]);
 });
