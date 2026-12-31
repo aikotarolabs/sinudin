@@ -1,6 +1,8 @@
 // Uji alur di browser: node uji/tampilan.js <folder gambar>
 const { chromium } = require('playwright'), { spawn } = require('child_process'), assert = require('assert');
 const folder = process.argv[2] || '.';
+const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Keluar' }).click(); await h.getByLabel('Username').fill('subag.umum'); await h.getByLabel('Password', { exact: true }).fill(sandi); await h.getByRole('button', { name: 'Masuk' }).click();
+  await h.getByLabel('Password lama').fill(sandi); await h.getByLabel('Password baru', { exact: true }).fill('sandi-uji-1'); await h.getByLabel('Ulangi').fill('sandi-uji-1'); await h.getByRole('button', { name: 'Simpan password' }).click(); };
 (async () => {
   const srv = spawn('node', [__dirname + '/lokal.js'], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, SEKARANG: '2027-01-05T02:00:00Z' } });
   const kode = await new Promise(r => srv.stdout.on('data', d => r(/: (\w{12})/.exec(d)[1])));
@@ -8,15 +10,18 @@ const folder = process.argv[2] || '.';
   try {
     const k = await b.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] });
     const p = await k.newPage();
-    const galat = [];
+    const galat = []; p.setDefaultTimeout(10000);
     p.on('console', m => m.type() === 'error' && galat.push(m.text())); p.on('pageerror', e => galat.push(e.message));
     const foto = async (n, h = p) => { await h.waitForTimeout(400); await h.screenshot({ path: `${folder}/${n}.png` }); };
     await p.goto('http://localhost:8080');
     await p.getByLabel('Kode pemasangan').fill(kode); await p.getByLabel('Nama', { exact: true }).fill('Admin Uji');
-    await p.getByLabel('Username').fill('admin'); await p.getByLabel('Password').fill('sandi-uji-1');
+    await p.getByLabel('Password', { exact: true }).fill('sandi-uji-1'); await p.getByRole('button', { name: 'Lihat password' }).click(); assert.equal(await p.locator('[name=sandi]').getAttribute('type'), 'text'); await p.getByRole('button', { name: 'Sembunyikan password' }).click();
     await p.getByLabel('Nama OPD').fill('Dinas Pendidikan'); await p.getByLabel('Singkatan di nomor surat').fill('DISDIK'); await p.getByLabel('Hari kerja').selectOption('ya');
     await p.waitForTimeout(1500); await foto('1-pasang');
     await p.getByRole('button', { name: 'Buat akun' }).click();
+    await p.getByText('Serahkan data').waitFor(); await foto('1a-baku'); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
+    await p.getByRole('heading', { name: 'Pengaturan' }).waitFor(); assert.equal(await p.getByRole('link', { name: /^Buat/ }).count(), 0); await foto('1b-super');
+    await masukBaku(p, sandiDinas);
     await p.getByRole('heading', { name: 'Buat nomor surat' }).waitFor(); await p.getByText('Belum ada surat').waitFor(); await foto('2-kode');
     const umum = async (kd, ph, pr) => { await p.locator('.kode button', { hasText: kd }).first().click(); await p.getByLabel('Penerima').fill(ph); await p.getByLabel('Perihal').fill(pr); await p.getByRole('button', { name: 'Buat nomor', exact: true }).click(); await p.locator('.hasil').waitFor(); return p.locator('.hasil output').getAttribute('aria-label'); };
     assert.equal(await umum('420', 'Kepala UPT SDN 05 Tanggo Aka', 'Undangan rapat persiapan ujian <img src=x onerror=alert(1)>'), '420/01/DISDIK/2027');
@@ -49,7 +54,7 @@ const folder = process.argv[2] || '.';
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Batalkan surat' }).click(); await p.getByLabel('Alasan').fill('Salah tujuan'); await p.getByRole('button', { name: 'Batalkan surat' }).click();
     await p.locator('tr.batal').waitFor();
     await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
-    await p.getByLabel('Nama').fill('Pemeriksa Inspektorat'); await p.getByLabel('Bidang').fill('tamu'); await p.getByLabel('Peran').selectOption('tamu'); await p.getByLabel('berlaku sampai').fill('2027-01-31');
+    await p.getByLabel('Nama').fill('Pemeriksa Inspektorat'); await p.locator('dialog [name=username]').fill('tamu'); await p.getByLabel('Peran').selectOption('tamu'); await p.getByLabel('berlaku sampai').fill('2027-01-31');
     await foto('7-akun');
     await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandi = await p.locator('dialog dd').nth(1).textContent();
@@ -66,7 +71,7 @@ const folder = process.argv[2] || '.';
     await p.getByRole('link', { name: 'Catatan' }).click(); await p.getByText('Batalkan 420').waitFor();
 
     await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
-    await p.getByLabel('Nama').fill('Staf FO'); await p.getByLabel('Bidang').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
+    await p.getByLabel('Nama').fill('Staf FO'); await p.locator('dialog [name=username]').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
 
     // Foto contoh: kertas miring di atas meja gelap.
@@ -87,9 +92,9 @@ const folder = process.argv[2] || '.';
 
     // Front office di HP: catat surat dengan dua foto, lalu disposisi menyusul.
     const f = await (await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true, acceptDownloads: true })).newPage(); f.on('pageerror', e => galat.push(e.message));
-    await f.goto('http://localhost:8080'); await f.getByLabel('Username').fill('depan'); await f.getByLabel('Password').fill(sandiFo); await f.getByRole('button', { name: 'Masuk' }).click();
+    await f.goto('http://localhost:8080'); await f.getByLabel('Username').fill('depan'); await f.getByLabel('Password', { exact: true }).fill(sandiFo); await f.getByRole('button', { name: 'Masuk' }).click();
     await f.getByLabel('Password lama').fill(sandiFo); await f.getByLabel('Password baru', { exact: false }).first().fill('depan-uji-22'); await f.getByLabel('Ulangi').fill('depan-uji-22'); await f.getByRole('button', { name: 'Simpan password' }).click();
-    await f.getByRole('link', { name: 'Surat masuk' }).click(); await f.getByText('Belum ada surat').waitFor(); assert.equal(await f.getByRole('link').count(), 5);
+    await f.getByRole('link', { name: 'Surat masuk' }).click(); await f.getByText('Belum ada surat').waitFor(); assert.equal(await f.getByRole('link').count(), 6);
     const catat = async (nomor, asal, perihal) => { await f.getByLabel('Tanggal surat').fill('2027-01-04'); await f.getByLabel('Nomor surat').fill(nomor); await f.getByLabel('Asal surat').fill(asal); await f.getByLabel('Perihal').fill(perihal); };
     await f.getByRole('button', { name: 'Catat surat masuk' }).click(); await catat('000/12/SETDA/2027', 'Sekretariat Daerah', 'Undangan rapat koordinasi awal tahun');
     await foto('fo1-catat', f); await f.locator('dialog').evaluate(d => d.scrollTo(0, 9999)); await foto('fo2-disposisi', f);
@@ -111,6 +116,7 @@ const folder = process.argv[2] || '.';
     await p.getByRole('link', { name: 'Surat masuk' }).click(); await p.locator('tbody tr').nth(1).waitFor(); await foto('9-surat-masuk');
 
     // Super admin mengubah riwayat tahun lalu.
+    await p.getByRole('button', { name: 'Keluar' }).click(); await p.getByLabel('Username').fill('disdik@amd.udin'); await p.getByLabel('Password', { exact: true }).fill('sandi-uji-1'); await p.getByRole('button', { name: 'Masuk' }).click(); await p.locator('.rangka').waitFor();
     await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByRole('heading', { name: 'Surat keluar' }).waitFor(); await p.getByLabel('Tahun', { exact: true }).selectOption('2026'); await p.getByLabel('Kode surat').selectOption('090'); await p.getByText('45 surat, halaman').waitFor();
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ubah isi' }).click(); await p.getByLabel('Yang ditugaskan').waitFor(); await foto('13-ubah-tahun-lalu');
     await p.getByLabel('Yang ditugaskan').fill('Pegawai Benar'); await p.getByRole('button', { name: 'Simpan perubahan' }).click(); await p.getByRole('cell', { name: 'Pegawai Benar' }).waitFor();
@@ -127,18 +133,18 @@ const folder = process.argv[2] || '.';
 
     const hp = await b.newContext({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
     const q = await hp.newPage(); q.on('pageerror', e => galat.push(e.message));
-    await q.goto('http://localhost:8080'); await q.getByLabel('Username').fill('tamu'); await q.getByLabel('Password').fill(sandi); await q.waitForTimeout(1500); await foto('hp1-masuk', q);
+    await q.goto('http://localhost:8080'); await q.getByLabel('Username').fill('tamu'); await q.getByLabel('Password', { exact: true }).fill(sandi); await q.waitForTimeout(1500); await foto('hp1-masuk', q);
     await q.getByRole('button', { name: 'Masuk' }).click();
     await q.getByLabel('Password lama').fill(sandi); await q.getByLabel('Password baru', { exact: false }).first().fill('tamu-uji-22'); await q.getByLabel('Ulangi').fill('tamu-uji-22'); await q.getByRole('button', { name: 'Simpan password' }).click();
     await q.locator('tbody tr').nth(2).waitFor(); await foto('hp2-tamu', q);
     assert.equal(await q.getByRole('link').count(), 4);
     await q.locator('tbody tr').nth(1).click(); assert.equal(await q.getByRole('button', { name: 'Ubah isi' }).count(), 0);
     await q.getByRole('button', { name: 'Tutup' }).click(); await q.getByRole('button', { name: 'Keluar' }).click();
-    await q.getByLabel('Username').fill('admin'); await q.getByLabel('Password').fill('sandi-uji-1'); await q.getByRole('button', { name: 'Masuk' }).click();
+    await q.getByLabel('Username').fill('subag.umum'); await q.getByLabel('Password', { exact: true }).fill('sandi-uji-1'); await q.getByRole('button', { name: 'Masuk' }).click();
     await q.getByRole('link', { name: 'Buat nomor' }).click(); await q.locator('.baru li').first().waitFor(); await foto('hp3-kode', q);
     await q.locator('.kode button', { hasText: '090' }).click(); await foto('hp4-perjadin', q);
     await q.getByRole('link', { name: 'Surat keluar' }).click(); await q.getByLabel('Tahun', { exact: true }).selectOption('2026'); await q.getByText('halaman 1 dari 18').waitFor(); await q.locator('.nomor-halaman').scrollIntoViewIfNeeded(); await q.mouse.wheel(0, 400); await foto('hp8-halaman', q);
-    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'cuti', 'buku', 'atur', 'atur=pegawai', 'atur=kode', 'buat=tulis', 'atur=naskah', 'atur=kop', 'atur=profil', 'atur=buku', 'atur=disposisi', 'atur=libur', 'atur=catatan', 'cek=2026.850.x']) {
+    for (const lebar of [320, 375, 768, 1024]) for (const hal of ['buat', 'surat', 'masuk', 'cuti', 'buku', 'atur', 'atur=pegawai', 'atur=kode', 'tulis', 'atur=naskah', 'atur=kop', 'atur=profil', 'atur=buku', 'atur=disposisi', 'atur=libur', 'atur=catatan', 'cek=2026.850.x']) {
       await q.setViewportSize({ width: lebar, height: 740 }); await q.evaluate(x => { location.hash = x; }, hal); await q.waitForTimeout(150);
       assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${hal} melebar di ${lebar}`);
     }

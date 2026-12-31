@@ -141,11 +141,13 @@ function aturPegawai(main, bagian) {
   ], 'Simpan', async f => {
     await minta('pegawai.simpan', { ...f, nip: x?.[0] || f.nip, baru: !x }); dialog.close(); kabari('Pegawai disimpan'); await muat();
   }));
+  const hapus = x => bukaDialog('Hapus pegawai', h('p', {}, h('b', {}, x[1]), h('br'), `NIP ${x[0]}`), h('p', { class: 'redup' }, 'Untuk data yang salah masuk. Pegawai yang punya catatan cuti tidak bisa dihapus, cukup diubah menjadi Tidak aktif.'),
+    formulir([], 'Hapus pegawai', async () => { await minta('pegawai.hapus', { nip: x[0] }); dialog.close(); kabari('Pegawai dihapus'); await muat(); }, 'trash'));
   const gambar = () => {
     const w = kata.value.toLowerCase().split(/\s+/).filter(Boolean);
     const cocok = daftar.filter(x => w.every(k => (x[0] + ' ' + x[1]).toLowerCase().includes(k)));
     hasil.replaceChildren(cocok.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Nama dan NIP', 'Jabatan', ''].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, cocok.slice(0, 25).map(x => h('tr', {},
-      h('td', {}, x[1], ' ', x[3] !== 'ya' && h('span', { class: 'tanda' }, 'Tidak aktif'), h('div', { class: 'redup kecil' }, x[0])), h('td', {}, x[2]), h('td', {}, tombol('Ubah', () => form(x)))))))
+      h('td', {}, x[1], ' ', x[3] !== 'ya' && h('span', { class: 'tanda' }, 'Tidak aktif'), h('div', { class: 'redup kecil' }, x[0])), h('td', {}, x[2]), h('td', {}, h('div', { class: 'deret' }, tombol('Ubah', () => form(x)), !superAdmin() && tombol('Hapus', () => hapus(x), { gaya: 'bahaya' })))))))
       : h('p', { class: 'kosong' }, daftar.length ? 'Tidak ada pegawai yang cocok.' : 'Belum ada data pegawai.'));
     jumlah.textContent = `${daftar.filter(x => x[3] === 'ya').length.toLocaleString('id-ID')} pegawai aktif${cocok.length > 25 ? '. Tampil 25 teratas, cari untuk melihat yang lain.' : '.'}`;
   };

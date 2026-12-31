@@ -1,28 +1,36 @@
 // Uji tulis surat di browser: node uji/naskah.js <folder hasil>. Mengisi semua template bawaan, mencetak PDF, lalu mengubah pengaturan dan akun.
 const { chromium } = require('playwright'), { spawn } = require('child_process'), assert = require('assert');
 const folder = process.argv[2] || '.';
+const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Keluar' }).click(); await h.getByLabel('Username').fill('subag.umum'); await h.getByLabel('Password', { exact: true }).fill(sandi); await h.getByRole('button', { name: 'Masuk' }).click();
+  await h.getByLabel('Password lama').fill(sandi); await h.getByLabel('Password baru', { exact: true }).fill('sandi-uji-1'); await h.getByLabel('Ulangi').fill('sandi-uji-1'); await h.getByRole('button', { name: 'Simpan password' }).click(); };
 (async () => {
-  const srv = spawn('node', [__dirname + '/lokal.js'], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, SEKARANG: '2027-01-05T02:00:00Z' } });
+  const srv = spawn('node', [__dirname + '/lokal.js'], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, SEKARANG: '2027-01-05T02:00:00Z', PORT: '8081' } });
   const kode = await new Promise(r => srv.stdout.on('data', d => r(/: (\w{12})/.exec(d)[1])));
   const b = await chromium.launch();
   try {
-    const p = await (await b.newContext({ viewport: { width: 1360, height: 900 } })).newPage(), galat = [];
+    const p = await (await b.newContext({ viewport: { width: 1360, height: 900 } })).newPage(), galat = []; p.setDefaultTimeout(10000);
     p.on('console', m => m.type() === 'error' && galat.push(m.text())); p.on('pageerror', e => galat.push(e.message));
     await p.addInitScript(() => { window.print = () => { window.dicetak = (window.dicetak || 0) + 1; }; });
     const foto = async n => { await p.waitForTimeout(500); await p.screenshot({ path: `${folder}/${n}.png` }); };
     const klik = (nama, i = 0) => p.getByRole('button', { name: nama, exact: true }).nth(i).click();
-    await p.goto('http://localhost:8080');
-    for (const [l, v] of [['Kode pemasangan', kode], ['Username', 'admin.sinudin'], ['Password', 'sandi-uji-1'], ['Nama OPD', 'Dinas Pendidikan'], ['Singkatan di nomor surat', 'DISDIK']]) await p.getByLabel(l).fill(v);
-    await p.getByLabel('Nama', { exact: true }).fill('Admin Uji'); await p.getByLabel('Hari kerja').selectOption('ya'); await klik('Buat akun'); await p.getByText('Belum ada surat').waitFor();
+    await p.goto('http://localhost:8081');
+    for (const [l, v] of [['Kode pemasangan', kode], ['Nama OPD', 'Dinas Pendidikan'], ['Singkatan di nomor surat', 'DISDIK']]) await p.getByLabel(l).fill(v);
+    await p.getByLabel('Password', { exact: true }).fill('sandi-uji-1');
+    await p.getByLabel('Nama', { exact: true }).fill('Admin Uji'); await p.getByLabel('Hari kerja').selectOption('ya'); await klik('Buat akun'); await p.getByText('Serahkan data').waitFor(); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await klik('Sudah dicatat'); await masukBaku(p, sandiDinas); await p.getByText('Belum ada surat').waitFor();
 
-    await p.goto('http://localhost:8080/#atur=kop'); await klik('Tambah penandatangan');
+    await p.goto('http://localhost:8081/#atur=kop'); await klik('Tambah penandatangan');
     await p.getByLabel('Jabatan').fill('a.n. Kepala Dinas Pendidikan\nSekretaris'); await p.getByLabel('Nama dan gelar').fill('Contoh Pejabat, S.Pd., M.M.'); await p.getByLabel('Pangkat/golongan').fill('Pembina Tingkat I'); await p.locator('dialog [name=nip]').fill('197001011995011001');
     await klik('Simpan'); await p.getByRole('cell', { name: 'Sekretaris' }).waitFor(); await foto('n1-kop');
+
+    // Nota dinas tersembunyi sampai dicentang.
+    await p.goto('http://localhost:8081/#tulis'); await p.locator('.jenis-naskah').first().waitFor(); assert.equal(await p.locator('.jenis-naskah button', { hasText: 'Nota Dinas' }).count(), 0);
+    await p.goto('http://localhost:8081/#atur=naskah'); await foto('n1a-template'); await p.getByLabel('Pakai Nota Dinas').check(); await p.getByText('Template dipakai').waitFor(); assert.ok(await p.getByLabel('Pakai Nota Dinas').isChecked());
+    await p.goto('http://localhost:8081/#atur=kop'); await p.getByRole('cell', { name: 'Logo kiri' }).waitFor(); assert.equal(await p.getByRole('cell', { name: 'Lambang negara' }).count(), 0);
 
     // Setiap template: isi semua isian wajib, simpan, cetak.
     const semua = await p.evaluate(() => TEMPLATE_BAWAAN.map(t => ({ id: t.id, nama: t.nama, nomor: butuhNomor(t) })));
     assert.equal(semua.length, 28);
-    await p.goto('http://localhost:8080/#buat=tulis'); await foto('n2-jenis');
+    await p.goto('http://localhost:8081/#tulis'); await foto('n2-jenis');
     let terbit = 0;
     for (const t of semua) {
       await p.locator('.jenis-naskah button', { has: p.getByText(t.nama, { exact: true }) }).click();
@@ -71,29 +79,47 @@ const folder = process.argv[2] || '.';
     await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByLabel('Cari surat').fill('Menyusul'); await p.getByRole('cell', { name: 'Menyusul', exact: true }).click(); await klik('Tulis suratnya'); await p.getByText('Pilih jenis naskah untuk nomor 800/').waitFor();
 
     // Admin menambah isian dan template tanpa mengubah kode.
-    await p.goto('http://localhost:8080/#atur=naskah'); await p.locator('tr', { hasText: 'Surat Keterangan' }).getByRole('button', { name: 'Ubah' }).click(); await foto('n6-template');
+    await p.goto('http://localhost:8081/#atur=naskah'); await p.locator('tr', { hasText: 'Surat Keterangan' }).getByRole('button', { name: 'Ubah' }).click(); await foto('n6-template');
     await klik('Tambah isian'); await p.getByLabel('Label').last().fill('Keperluan surat'); await p.getByLabel('Label').last().blur(); await p.getByText('Dipanggil {{keperluan_surat}}').waitFor();
     await p.locator('.sandi-naskah').click(); await p.keyboard.press('Control+End'); await klik('{{keperluan_surat}}'); await p.locator('.pratinjau').getByText('Contoh keperluan surat').waitFor();
-    await klik('Simpan template'); await p.getByText('Sudah diubah').waitFor();
-    await p.locator('tr', { hasText: 'Radiogram' }).getByRole('button', { name: 'Sembunyikan' }).click(); await p.getByText('Disembunyikan').waitFor();
-    await klik('Buat template'); await p.getByLabel('Nama template').fill('Surat Contoh'); await klik('Simpan template'); await p.getByText('{{isi}} belum ada').waitFor();
+    await klik('Simpan template'); await p.getByRole('columnheader', { name: 'Pakai' }).waitFor();
+    await p.getByLabel('Pakai Radiogram').uncheck(); await p.getByText('Template tidak dipakai').waitFor();
+    await klik('Buat template'); await p.getByLabel('Kop surat').selectOption('setda'); await p.locator('.pratinjau').getByText('SEKRETARIAT DAERAH').waitFor(); await foto('n6a-setda'); await p.getByLabel('Kop surat').selectOption('kepala'); await foto('n6b-kepala'); await p.getByLabel('Nama template').fill('Surat Contoh'); await klik('Simpan template'); await p.getByText('{{isi}} belum ada').waitFor();
     await klik('Tambah isian'); await p.getByLabel('Label').last().fill('Isi'); await p.getByLabel('Label').last().blur(); await klik('Simpan template'); await p.getByText('Buatan sendiri').waitFor();
-    await p.goto('http://localhost:8080/#buat=tulis'); await p.locator('.jenis-naskah button', { hasText: 'Surat Contoh' }).waitFor(); assert.equal(await p.locator('.jenis-naskah button', { hasText: 'Radiogram' }).count(), 0);
+    await p.goto('http://localhost:8081/#tulis'); await p.locator('.jenis-naskah button', { hasText: 'Surat Contoh' }).waitFor(); assert.equal(await p.locator('.jenis-naskah button', { hasText: 'Radiogram' }).count(), 0);
     await p.locator('.jenis-naskah button', { hasText: 'Surat Keterangan' }).click(); await p.getByLabel('Keperluan surat').waitFor();
 
     // Pola nomor.
-    await p.goto('http://localhost:8080/#atur=profil'); await p.getByLabel('Pola nomor surat').fill('{kode}/{urut:3}/{akhiran}/{opd}/{bulan}/{tahun}'); await p.getByText('420/007/DISDIK/III/2027').waitFor(); await foto('n7-profil');
+    await p.goto('http://localhost:8081/#atur=profil'); await p.getByLabel('Pola nomor surat').fill('{kode}/{urut:3}/{akhiran}/{opd}/{bulan}/{tahun}'); await p.getByText('420/007/DISDIK/III/2027').waitFor(); await foto('n7-profil');
 
-    // Akun lama masuk tanpa awalan dan dengan awalan, lalu pindah ke nama bidang.
+    // Nomor lama: isi, lalu hapus.
+    await p.locator('[name=kode]').selectOption('900'); await p.getByLabel('Nomor urut terakhir').fill('55'); await klik('Simpan nomor'); await p.getByRole('cell', { name: '55', exact: true }).waitFor(); await foto('n7a-nomor-lama'); await p.locator('tr', { hasText: '55' }).getByRole('button', { name: 'Hapus' }).click(); await p.getByText('Nomor lama dihapus').waitFor(); assert.equal(await p.getByRole('cell', { name: '55', exact: true }).count(), 0);
+
+    // Hapus kode dan pegawai.
+    await p.goto('http://localhost:8081/#atur=kode'); await p.locator('tr', { hasText: 'Kode lama' }).first().getByRole('button', { name: 'Hapus' }).click(); await klik('Hapus kode'); await p.getByText('Kode dihapus').waitFor(); await foto('n7b-kode');
+    await p.goto('http://localhost:8081/#atur=pegawai'); await p.locator('tr', { hasText: 'Budi Santoso' }).getByRole('button', { name: 'Hapus' }).click(); await klik('Hapus pegawai'); await p.getByText('2 pegawai aktif').waitFor(); await foto('n7c-pegawai');
+
+    // Panah tab.
+    await p.setViewportSize({ width: 900, height: 800 }); await p.goto('http://localhost:8081/#atur=akun'); await p.waitForTimeout(300); assert.ok(await p.getByRole('button', { name: 'Geser tab ke kiri' }).isDisabled()); await foto('n7d-tab');
+    await p.getByRole('button', { name: 'Geser tab ke kanan' }).click(); await p.waitForFunction(() => document.querySelector('.tab').scrollLeft > 100); await p.setViewportSize({ width: 1360, height: 900 });
+
+    // Akun bidang: buat, edit nama bidangnya, akun baku terkunci.
+    await klik('Tambah akun'); await p.getByLabel('Nama', { exact: true }).fill('Bidang SD'); await p.locator('dialog [name=username]').fill('sd'); await klik('Buat akun'); await klik('Sudah dicatat');
+    await p.locator('tr', { hasText: 'disdik@sd' }).getByRole('button', { name: 'Edit' }).click(); await foto('n8-edit'); await p.locator('dialog [name=username]').fill('bidang.sd'); await klik('Simpan'); await p.locator('dialog dd', { hasText: 'disdik@bidang.sd' }).waitFor(); await klik('Sudah dicatat'); await foto('n8a-akun');
+    await p.locator('tr', { hasText: 'disdik@pelayanan' }).getByRole('button', { name: 'Edit' }).click(); assert.equal(await p.locator('dialog [name=username]').getAttribute('readonly'), ''); await klik('Tutup');
+
+    // Akun masuk tanpa awalan dan dengan awalan.
     const masuk = async (u, s) => { await klik('Keluar'); await p.getByLabel('Username').fill(u); await p.locator('#app [name=sandi]').fill(s); await klik('Masuk'); };
-    await masuk('admin.sinudin', 'sandi-uji-1'); await p.locator('.rangka').waitFor(); await masuk('disdik@admin.sinudin', 'sandi-uji-1'); await p.locator('.rangka').waitFor();
-    await p.goto('http://localhost:8080/#atur=akun'); await klik('Pindah ke nama bidang'); await p.getByLabel('Bidang').fill('pengelola'); await p.getByLabel('Password baru').fill('sandi-uji-2'); await foto('n8-pindah'); await klik('Pindahkan akun'); await p.getByText('Akun Anda sekarang disdik@pengelola').waitFor(); await foto('n9-akun');
-    await masuk('admin.sinudin', 'sandi-uji-1'); await p.getByText('tidak aktif').waitFor();
+    await masuk('subag.umum', 'sandi-uji-1'); await p.locator('.rangka').waitFor(); await masuk('disdik@amd.udin', 'sandi-uji-1'); await p.locator('.rangka').waitFor();
+    // Super admin: tetap mengoreksi isi surat, tidak membuat yang baru.
+    await p.goto('http://localhost:8081/#surat'); await p.getByLabel('Cari surat').fill('Hal yang diubah'); await p.getByRole('cell', { name: 'Hal yang diubah', exact: true }).click(); await klik('Ubah surat'); await p.getByLabel('Hal', { exact: true }).waitFor(); await p.reload(); await p.getByRole('heading', { name: 'Pengaturan' }).waitFor();
+    await p.goto('http://localhost:8081/#atur=kop'); await p.getByRole('cell', { name: 'Lambang negara' }).waitFor(); await foto('n9-super-kop');
+    await klik('Keluar');
     await p.getByLabel('Username').fill('dinkes@umum'); await p.locator('#app [name=sandi]').fill('x'); await klik('Masuk'); await p.getByText('OPD "dinkes" tidak dikenal').waitFor();
-    await p.getByLabel('Username').fill('disdik@pengelola'); await p.locator('#app [name=sandi]').fill('sandi-uji-2'); await klik('Masuk'); await p.locator('.rangka').waitFor();
+    await p.getByLabel('Username').fill('disdik@subag.umum'); await p.locator('#app [name=sandi]').fill('sandi-uji-1'); await klik('Masuk'); await p.locator('.rangka').waitFor();
 
     // HP: tidak ada yang melebar keluar layar.
-    await p.setViewportSize({ width: 375, height: 800 }); await p.goto('http://localhost:8080/#buat=tulis'); await p.locator('.jenis-naskah button', { hasText: 'Surat Tugas' }).click(); await p.waitForTimeout(400);
+    await p.setViewportSize({ width: 375, height: 800 }); await p.goto('http://localhost:8081/#tulis'); await p.locator('.jenis-naskah button', { hasText: 'Surat Tugas' }).click(); await p.waitForTimeout(400);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'melebar di HP'); await foto('n10-hp');
     assert.deepEqual(galat, []);
     console.log(`Uji tulis surat lulus: 28 template, ${terbit} nomor`);

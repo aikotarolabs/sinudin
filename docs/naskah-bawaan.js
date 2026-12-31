@@ -159,7 +159,7 @@ Hal :: {{hal}}
 
 ~ {{isi}}
 
-[ttd]`, { pihak: '{{yth}}', perihal: '{{hal}}', kop: 'opd' }),
+[ttd]`, { pihak: '{{yth}}', perihal: '{{hal}}', kop: 'opd', aktif: 'tidak' }), // Tidak dipakai lagi di Solok Selatan. Admin bisa mencentangnya di Pengaturan.
 
     buat('Korespondensi', 'memo', 'Memo', `
 yth | Yth. | teks | * | |

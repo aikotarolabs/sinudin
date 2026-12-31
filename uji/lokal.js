@@ -1,6 +1,7 @@
 // Menjalankan SINUDIN di komputer sendiri dengan data tiruan: node uji/lokal.js, lalu buka http://localhost:8080
 const http = require('http'), fs = require('fs'), path = require('path');
 const s = require('./tiruan')();
+const port = Number(process.env.PORT) || 8080;
 const docs = path.join(__dirname, '../docs');
 const tipe = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 if (process.env.SEKARANG) s.keadaan.sekarang = Date.parse(process.env.SEKARANG);
@@ -29,4 +30,4 @@ http.createServer((q, r) => {
   if (!f.startsWith(docs) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', tipe[path.extname(f)] || 'text/plain');
   r.end(fs.readFileSync(f));
-}).listen(8080, 'localhost', () => console.log('http://localhost:8080  kode pemasangan: ' + s.keadaan.prop.KODE_PASANG));
+}).listen(port, 'localhost', () => console.log(`http://localhost:${port}` + '  kode pemasangan: ' + s.keadaan.prop.KODE_PASANG));

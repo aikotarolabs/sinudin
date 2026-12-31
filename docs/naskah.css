@@ -8,10 +8,10 @@
 .naskah .kop img { width: 21mm; height: 21mm; object-fit: contain; }
 .naskah .kop div { font-size: 9pt; }
 .naskah .kop b { font-size: 13.5pt; font-weight: 400; }
+.naskah .kop.setda b { font-weight: 700; }
 .naskah .kop b + b { font-size: 18pt; font-weight: 700; }
 .kop-kepala { text-align: center; }
-.kop-kepala img, .lambang-kosong { display: block; width: 2.5cm; height: 2.5cm; margin: 0 auto 2mm; object-fit: contain; }
-.lambang-kosong { display: grid; place-items: center; border: 1px dashed; font-size: 8pt; }
+.kop-kepala img { display: block; width: 2.5cm; height: 2.5cm; margin: 0 auto 2mm; object-fit: contain; }
 .kaki-kepala { margin-top: 2em; text-align: center; font-size: 10pt; }
 .naskah p.judul, .naskah p.sub, .naskah p.besar { text-align: center; }
 .naskah p.judul { font-weight: 700; }
