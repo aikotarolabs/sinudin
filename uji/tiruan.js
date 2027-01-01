@@ -115,6 +115,7 @@ module.exports = function buatServer() {
       getProjectTriggers: () => keadaan.pemicu.map(n => ({ getHandlerFunction: () => n })),
       newTrigger: n => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => keadaan.pemicu.push(n) }) }) }) })
     },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'akun-uji@example.com' }) },
     DriveApp: { getStorageUsed: () => 3.2e9, getStorageLimit: () => 16106127360, getFolderById: folder, createFolder: folder, getFileById: id => keadaan.berkas[id] || ({
       moveTo: pindah(id),
       makeCopy: (n, f) => { keadaan.salinan.push(n); keadaan.letak[n] = f.getId(); return { getId: () => n }; },

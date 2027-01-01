@@ -259,14 +259,14 @@ function formGantiSandi() {
 
 const HALAMAN = {
   opd: { judul: 'Semua OPD', i: 'buildings', peran: ['super'], isi: halamanOpd },
-  buat: { judul: 'Buat nomor', i: 'plus-circle', peran: ['admin', 'petugas', 'fo'], isi: halamanBuat },
+  buat: { judul: 'Buat Nomor', i: 'plus-circle', peran: ['admin', 'petugas', 'fo'], isi: halamanBuat },
   // Super admin tidak menerbitkan nomor. Halaman ini tetap ada baginya, di luar menu, untuk mengoreksi isi surat.
   tulis: { judul: 'Buat Surat', i: 'note-pencil', peran: ['admin', 'petugas', 'fo', 'super'], isi: halamanTulisSurat, get tersembunyi() { return superAdmin(); } },
-  surat: { judul: 'Surat keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanSurat },
-  masuk: { judul: 'Surat masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanAgenda },
-  cuti: { judul: 'Sisa cuti', i: 'calendar-check', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanCuti },
-  buku: { judul: 'Buku rekap', i: 'book-open-text', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanBuku },
-  cek: { judul: 'Cek keaslian', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanCek, tersembunyi: true },
+  surat: { judul: 'Surat Keluar', i: 'files', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanSurat },
+  masuk: { judul: 'Surat Masuk', i: 'tray-arrow-down', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanAgenda },
+  cuti: { judul: 'Sisa Cuti', i: 'calendar-check', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanCuti },
+  buku: { judul: 'Buku Rekap', i: 'book-open-text', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanBuku },
+  cek: { judul: 'Cek Keaslian', peran: ['admin', 'petugas', 'fo', 'tamu', 'super'], isi: halamanCek, tersembunyi: true },
   atur: { judul: 'Pengaturan', i: 'gear-six', peran: ['admin', 'super'], isi: halamanAtur }
 };
 const superAdmin = () => D.pengguna.peran === 'super';
@@ -465,7 +465,7 @@ const barisSurat = (b, buka, nomor, ...sel) => h('tr', { class: 'klik' + (b.stat
 
 function halamanSurat(main) {
   halamanDaftar(main, {
-    judul: 'Surat keluar', aksi: 'surat.daftar', saring, petunjuk: 'Cari nomor, nama, atau perihal',
+    judul: 'Surat Keluar', aksi: 'surat.daftar', saring, petunjuk: 'Cari nomor, nama, atau perihal',
     penyaring: [{ nama: 'kode', label: 'Kode surat', daftar: [['', 'Semua kode'], ...D.kode.map(k => [k.kode, `${k.kode} ${k.nama}`])] },
       { nama: 'belum', label: 'Berkas', daftar: [['', 'Semua surat'], ['berkas', 'Belum ada berkas']] }],
     kepala: ['Nomor surat', 'Tanggal', 'Penerima / nama', 'Perihal'],
@@ -518,7 +518,7 @@ const pencatat = () => admin() || D.pengguna.peran === 'fo';
 
 function halamanAgenda(main) {
   halamanDaftar(main, {
-    judul: 'Surat masuk', aksi: 'agenda.daftar', saring: saringMasuk, petunjuk: 'Cari nomor, asal, perihal, atau disposisi',
+    judul: 'Surat Masuk', aksi: 'agenda.daftar', saring: saringMasuk, petunjuk: 'Cari nomor, asal, perihal, atau disposisi',
     tombolKepala: muat => pencatat() && !superAdmin() && tombol('Catat surat masuk', () => formAgenda(muat), { gaya: 'utama', i: 'plus' }),
     penyaring: [{ nama: 'belum', label: 'Kelengkapan', daftar: [['', 'Semua surat'], ['disposisi', 'Belum disposisi'], ['berkas', 'Belum ada scan']] }],
     kepala: ['No. urut', 'Diterima', 'Asal dan nomor surat', 'Perihal', 'Disposisi'],
@@ -781,7 +781,7 @@ function kalenderLibur(simpan) {
 
 const JENIS = { umum: 'Umum: penerima dan perihal', sk: 'SK: tentang', cuti: 'Cuti: nama, tanggal, kelompok', perjadin: 'Perjalanan dinas: tugas, tujuan, tanggal' };
 
-const TAB_ATUR = [['akun', 'Akun', 'users'], ['pegawai', 'Data pegawai', 'users-three'], ['kode', 'Kode surat', 'hash'], ['naskah', 'Template surat', 'note-pencil'], ['kop', 'Kop dan penandatangan', 'signature'], ['buku', 'Buku dan berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise'], ['profil', 'Profil OPD', 'buildings']];
+const TAB_ATUR = [['akun', 'Akun', 'users'], ['pegawai', 'Data Pegawai', 'users-three'], ['kode', 'Kode Surat', 'hash'], ['naskah', 'Template Surat', 'note-pencil'], ['kop', 'Kop dan Penandatangan', 'signature'], ['buku', 'Buku dan Berkas', 'books'], ['disposisi', 'Disposisi', 'share-network'], ['libur', 'Hari Libur', 'calendar-dots'], ['catatan', 'Catatan', 'clock-counter-clockwise'], ['profil', 'Profil OPD', 'buildings']];
 
 // Bilah tab dengan panah kiri dan kanan, hanya tampil bila tabnya tidak muat.
 function tabGeser(nav) {
@@ -961,7 +961,7 @@ function halamanAtur(main) {
 
   const muatBerkas = () => minta('berkas.ringkas').then(r => {
     const gb = n => (n / 1073741824).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' GB';
-    sisa.textContent = `Penyimpanan Google terpakai ${gb(r.terpakai)}${r.batas > 0 ? ` dari ${gb(r.batas)}` : ''}.`;
+    sisa.textContent = `Penyimpanan Google di ${r.akun || 'akun ini'} terpakai ${gb(r.terpakai)}${r.batas > 0 ? ` dari ${gb(r.batas)}` : ''}.`;
     berkas.replaceChildren(r.tahun.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Tahun', 'Berkas', ''].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.tahun.map(t => h('tr', {},
       h('td', { class: 'nomor' }, String(t.tahun)), h('td', {}, [t.ada && `${t.ada.toLocaleString('id-ID')} tersimpan`, t.dilepas && `${t.dilepas.toLocaleString('id-ID')} dilepas`].filter(Boolean).join(', ')),
       h('td', {}, t.boleh && !!t.ada && tombol('Unduh dan lepas', () => formLepas(t), { i: 'box-arrow-down' }))))))

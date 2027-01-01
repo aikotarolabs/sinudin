@@ -1420,7 +1420,7 @@ function berkasRingkas() {
   var tautan = function (kunci) { var id = p.getProperty(kunci); return id ? 'https://drive.google.com/drive/folders/' + id : ''; };
   var batas = DriveApp.getStorageLimit();
   return {
-    terpakai: DriveApp.getStorageUsed(), batas: batas,
+    akun: Session.getEffectiveUser().getEmail(), terpakai: DriveApp.getStorageUsed(), batas: batas,
     tahun: daftarTahun().map(function (t) {
       var o = { tahun: t, ada: 0, dilepas: 0, boleh: bolehDilepas(t), folder: [['Surat keluar', tautan('FOLDER_KELUAR_' + t)], ['Surat masuk', tautan('FOLDER_MASUK_' + t)]].filter(function (x) { return x[1]; }) };
       tabBerkas(t).forEach(function (x) {

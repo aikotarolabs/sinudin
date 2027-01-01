@@ -121,7 +121,7 @@ function halamanBuku(main) {
         h('p', { class: 'redup kecil petunjuk' }, 'Pilih "Simpan sebagai PDF" di jendela cetak jika hanya perlu berkasnya. Matikan "Header dan footer" di jendela cetak.'));
     } catch (err) { isi.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buku rekap'),
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Buku Rekap'),
     h('div', { class: 'pilih-tahun' }, pilih('tahun', D.tahun.map(t => [t.tahun, `Tahun ${t.tahun}`]), tahun, { 'aria-label': 'Tahun buku', onchange: e => { tahun = Number(e.target.value); muat(); } }))), isi);
   muat();
 }
