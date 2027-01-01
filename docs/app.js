@@ -318,7 +318,7 @@ function tampil() {
         tombolIkon('sign-out', 'Keluar', () => { buangDraf(); keluar(); }))),
     h('div', {},
       main, h('footer', { class: 'hak' }, hakCipta()))));
-  if (!rangkaPernah) { rangkaPernah = true; tenun(songket, { sel: 5 }); } else tenun(songket, { sel: 5, diam: true });
+  if (!rangkaPernah) { rangkaPernah = true; tenun(songket, { sel: 4, pola: pita }); } else tenun(songket, { sel: 4, pola: pita, diam: true });
   document.title = HALAMAN[kini].judul + ' - SINUDIN';
   HALAMAN[kini].isi(main);
 }
