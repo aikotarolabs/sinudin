@@ -856,7 +856,19 @@ function halamanAtur(main) {
   const simpan = async (aksi, data, pesan) => { await minta(aksi, data); D = await minta('awal'); dialog.close(); kabari(pesan); tampil(); };
   const langsung = (...a) => simpan(...a).catch(err => kabari(err.message));
 
+  // Memilih dari daftar mengisi Kode dan Nama; keduanya tetap bisa diubah.
+  const pilihanBaku = () => {
+    const ada = new Set(D.kode.map(k => k.kode)), el = h('select', { onchange: () => {
+      const b = KODE_BAKU.find(x => x[0] === el.value);
+      if (b) [el.form.elements.kode.value, el.form.elements.nama.value] = b;
+    } }, h('option', { value: '' }, 'Ketik sendiri'), KELOMPOK_KODE.map((g, i) => {
+      const isi = KODE_BAKU.filter(([kode]) => +kode[0] === i && !ada.has(kode));
+      return isi.length && h('optgroup', { label: g }, isi.map(([kode, nama]) => h('option', { value: kode }, `${kode} - ${nama}`)));
+    }).filter(Boolean));
+    return el;
+  };
   const formKode = k => bukaDialog(k ? `Ubah kode ${k.kode}` : 'Tambah kode', formulir([
+    !k && isian('Pilih dari daftar kode', pilihanBaku()),
     !k && isian('Kode', input('kode', { pattern: '\\d{3}(\\.\\d{1,3}){0,5}[A-Za-z]{0,4}', title: '3 angka, boleh bertingkat dengan titik atau diikuti huruf', autocomplete: 'off' }), 'Contoh: 420, 420SK, atau 400.3.5'),
     isian('Nama', input('nama', { value: k?.nama || '', maxlength: 60, autocomplete: 'off' })),
     !k && isian('Bentuk isian', pilih('jenis', Object.entries(JENIS)), 'Tidak dapat diubah setelah dibuat'),
