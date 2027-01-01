@@ -641,7 +641,7 @@ async function halamanAkun(main) {
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
           h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
             : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('span', { class: 'redup kecil' }, 'Diatur super admin')
-            : h('div', { class: 'deret' }, tombol('Edit', () => form(a), { i: 'pencil-simple' }), tombol('Ganti Password', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))))))));
+            : h('div', { class: 'deret' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))))))));
     } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
 

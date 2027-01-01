@@ -31,7 +31,7 @@ const folder = process.argv[2] || '.';
     await p.waitForTimeout(500); await p.screenshot({ path: folder + '/super-2-akun.png' });
 
     // Ganti password sekali berlaku di semua OPD.
-    await p.getByRole('button', { name: 'Ganti Password' }).first().click();
+    await p.getByRole('button', { name: 'Ganti Pw' }).first().click();
     await p.locator('dialog').getByLabel('Password lama').waitFor().catch(async () => { throw new Error('dialog ganti password'); });
     await p.getByLabel('Password lama').fill('sandi-uji-1'); await p.getByLabel('Password baru', { exact: true }).fill('sandi-uji-2'); await p.getByLabel('Ulangi').fill('sandi-uji-2'); await p.getByRole('button', { name: 'Simpan password' }).click();
     await p.getByText('Password diganti', { exact: true }).waitFor(); await keluar();
