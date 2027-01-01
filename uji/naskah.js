@@ -106,6 +106,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     // Akun bidang: buat, edit nama bidangnya, akun baku terkunci.
     await klik('Tambah akun'); await p.getByLabel('Nama', { exact: true }).fill('Bidang SD'); await p.locator('dialog [name=username]').fill('sd'); await klik('Buat akun'); await klik('Sudah dicatat');
     await p.locator('tr', { hasText: 'disdik@sd' }).getByRole('button', { name: 'Edit' }).click(); await foto('n8-edit'); await p.locator('dialog [name=username]').fill('bidang.sd'); await klik('Simpan'); await p.locator('dialog dd', { hasText: 'disdik@bidang.sd' }).waitFor(); await klik('Sudah dicatat'); await foto('n8a-akun');
+    assert.equal(await p.getByLabel('Cari akun').count(), 0, 'pencarian akun hanya untuk amd.udin');
     await p.locator('tr', { hasText: 'disdik@pelayanan' }).getByRole('button', { name: 'Edit' }).click(); assert.equal(await p.locator('dialog [name=username]').getAttribute('readonly'), ''); await klik('Tutup');
 
     // Akun masuk tanpa awalan dan dengan awalan.

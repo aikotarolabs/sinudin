@@ -28,7 +28,10 @@ const folder = process.argv[2] || '.';
     await p.waitForTimeout(500); await p.screenshot({ path: folder + '/super-1-semua-opd.png' });
     await p.locator('tr', { hasText: 'DINKES' }).getByRole('button', { name: 'Kelola' }).click(); await p.getByRole('heading', { name: 'Pengaturan' }).waitFor(); await p.getByText('dinkes@subag.umum').waitFor();
     assert.equal(await p.getByText('@amd.udin').count(), 0); assert.equal(await p.getByText('Pengganti').count(), 0);
+    await p.getByLabel('Cari akun').fill('tidak-ada'); await p.getByText('Akun tidak ditemukan.').waitFor();
+    await p.getByLabel('Cari akun').fill('pelayanan'); assert.equal(await p.locator('tbody tr').count(), 1);
     await p.waitForTimeout(500); await p.screenshot({ path: folder + '/super-2-akun.png' });
+    await p.getByLabel('Cari akun').fill('');
 
     // Ganti password sekali berlaku di semua OPD.
     await p.getByRole('button', { name: 'Ganti Password' }).first().click();

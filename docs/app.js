@@ -626,7 +626,10 @@ function serahkanSandi(akun) {
 
 async function halamanAkun(main) {
   const daftar = h('div', { class: 'lembar' }, kerangka(3)), baku = h('div', { class: 'baku' });
-  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku, daftar));
+  const cari = h('input', { type: 'search', 'aria-label': 'Cari akun', placeholder: 'Cari nama, username, atau peran', oninput: () => saring() });
+  let saring = () => {};
+  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku,
+    superAdmin() && h('div', { class: 'saring' }, h('div', { class: 'cari' }, ikon('magnifying-glass'), cari)), daftar));
 
   const muat = async () => {
     try {
@@ -634,19 +637,33 @@ async function halamanAkun(main) {
       const kurang = Object.keys(AKUN_BAKU).filter(u => (superAdmin() || AKUN_BAKU[u][0] === 'fo') && !akun.some(a => a.username === u));
       baku.replaceChildren(...kurang.length ? [h('p', { class: 'redup kecil' }, 'Akun baku yang belum ada. Bila sudah ada akun lama untuk tugas itu, klik Edit pada akun lamanya lalu ganti namanya, agar surat lamanya ikut.'),
         h('div', { class: 'deret' }, kurang.map(u => tombol('Buat ' + akunLengkap(u), () => form(null, u), { i: 'user-plus' })))] : []);
+      const isi = h('tbody');
+      saring = () => {
+        const kata = cari.value.trim().toLowerCase().split(/\s+/);
+        const cocok = akun.filter(a => kata.every(k => `${a.nama} ${akunLengkap(a.username)} ${PERAN[a.peran]}`.toLowerCase().includes(k)));
+        isi.replaceChildren(...cocok.length ? cocok.map(baris) : [h('tr', {}, h('td', { colspan: 4, class: 'redup' }, 'Akun tidak ditemukan.'))]);
+      };
       daftar.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Nama', 'Peran', 'Status', ''].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, akun.map(a => h('tr', {},
+        isi));
+      saring();
+    } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
+  };
+  const baris = a => h('tr', {},
           h('td', {}, h('b', {}, a.nama), h('div', { class: 'redup kecil' }, akunLengkap(a.username))),
           h('td', {}, PERAN[a.peran].replace(/ \(.*/, ''), a.berakhir && h('div', { class: 'redup kecil' }, 'Sampai ' + tgl(a.berakhir))),
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
           h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
             : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('span', { class: 'redup kecil' }, 'Diatur super admin')
-            : h('div', { class: 'deret' }, tombol('Edit', () => form(a), { i: 'pencil-simple' }), tombol('Ganti Password', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))))))));
-    } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
-  };
+            : h('div', { class: 'deret' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))));
 
-  const serahkan = (username, sandi) => {
-    serahkanSandi([[username, sandi]]);
+  // Membuat subag.umum ikut membuat pelayanan bila belum ada; server memakai turunan ini hanya saat itu.
+  const paket = async bidang => {
+    if (bidang !== 'subag.umum') return [undefined, () => []];
+    const sandi = sandiAcak();
+    return [await turunkan('pelayanan', sandi), r => r.pelayanan ? [['pelayanan', sandi]] : []];
+  };
+  const serahkan = (username, sandi, lain = []) => {
+    serahkanSandi([[username, sandi], ...lain]);
     muat();
   };
 
@@ -669,26 +686,30 @@ async function halamanAkun(main) {
         dialog.close(); kabari('Akun disimpan'); return muat();
       }
       const sandi = sandiAcak();
-      await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi) });
-      serahkan(username, sandi);
+      const [pelayanan, ikut] = await paket(username);
+      const r = await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi), pelayanan });
+      serahkan(username, sandi, ikut(r));
     }));
   };
 
   // Surat lama tetap milik akun barunya. Akun yang dipindahkan tidak bisa dipakai masuk lagi.
   const pindah = async (a, bidang) => {
-    const sandi = sandiAcak(), data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi) };
+    const sandi = sandiAcak(), [pelayanan, ikut] = await paket(bidang);
+    const data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi), pelayanan };
     const r = await minta('akun.pindah', data);
-    if (!r.ada) return serahkan(bidang, sandi);
+    if (!r.ada) return serahkan(bidang, sandi, ikut(r));
     bukaDialog('Gabungkan akun', h('p', {}, `${akunLengkap(bidang)} sudah ada (${r.nama}). Surat buatan ${a.nama} akan bisa dikoreksi oleh akun itu, dan ${akunLengkap(a.username)} berhenti berlaku.`),
-      formulir([], 'Gabungkan', async () => { await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); await muat(); }));
+      formulir([], 'Gabungkan', async () => { const g = await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); if (ikut(g).length) serahkanSandi(ikut(g)); await muat(); }));
   };
   const pindahDiri = a => bukaDialog('Ganti username ' + akunLengkap(a.username), h('p', { class: 'redup' }, 'Username lama berhenti berlaku. Surat, nomor, dan QR tidak berubah.'), formulir([
     isian('Bidang', isianBidang(superAdmin() ? SUPER : a.peran === 'admin' ? 'subag.umum' : ''), superAdmin() ? `${SUPER} masuk tanpa awalan OPD` : `Setelah @, menjadi ${opd}@bidang`),
     isian('Nama', input('nama', { value: a.nama, maxlength: 100, autocomplete: 'off' })), sandiBaru('Password baru')
   ], 'Ganti username', async f => {
     const bidang = f.username.trim().toLowerCase();
-    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi) });
+    const [pelayanan, ikut] = await paket(bidang);
+    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi), pelayanan });
     simpanSesi(r.token); dialog.close(); await mulai(); kabari('Akun Anda sekarang ' + akunLengkap(bidang));
+    if (ikut(r).length) serahkanSandi(ikut(r));
   }));
 
   const aturUlang = a => bukaDialog('Ganti Password ' + akunLengkap(a.username), h('p', {}, `Password lama ${a.nama} tidak berlaku lagi dan sesi yang sedang terbuka akan berakhir.`),
