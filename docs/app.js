@@ -626,7 +626,10 @@ function serahkanSandi(akun) {
 
 async function halamanAkun(main) {
   const daftar = h('div', { class: 'lembar' }, kerangka(3)), baku = h('div', { class: 'baku' });
-  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku, daftar));
+  const cari = h('input', { type: 'search', 'aria-label': 'Cari akun', placeholder: 'Cari nama, username, atau peran', oninput: () => saring() });
+  let saring = () => {};
+  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku,
+    superAdmin() && h('div', { class: 'saring' }, h('div', { class: 'cari' }, ikon('magnifying-glass'), cari)), daftar));
 
   const muat = async () => {
     try {
@@ -634,16 +637,24 @@ async function halamanAkun(main) {
       const kurang = Object.keys(AKUN_BAKU).filter(u => (superAdmin() || AKUN_BAKU[u][0] === 'fo') && !akun.some(a => a.username === u));
       baku.replaceChildren(...kurang.length ? [h('p', { class: 'redup kecil' }, 'Akun baku yang belum ada. Bila sudah ada akun lama untuk tugas itu, klik Edit pada akun lamanya lalu ganti namanya, agar surat lamanya ikut.'),
         h('div', { class: 'deret' }, kurang.map(u => tombol('Buat ' + akunLengkap(u), () => form(null, u), { i: 'user-plus' })))] : []);
+      const isi = h('tbody');
+      saring = () => {
+        const kata = cari.value.trim().toLowerCase().split(/\s+/);
+        const cocok = akun.filter(a => kata.every(k => `${a.nama} ${akunLengkap(a.username)} ${PERAN[a.peran]}`.toLowerCase().includes(k)));
+        isi.replaceChildren(...cocok.length ? cocok.map(baris) : [h('tr', {}, h('td', { colspan: 4, class: 'redup' }, 'Akun tidak ditemukan.'))]);
+      };
       daftar.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Nama', 'Peran', 'Status', ''].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, akun.map(a => h('tr', {},
+        isi));
+      saring();
+    } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
+  };
+  const baris = a => h('tr', {},
           h('td', {}, h('b', {}, a.nama), h('div', { class: 'redup kecil' }, akunLengkap(a.username))),
           h('td', {}, PERAN[a.peran].replace(/ \(.*/, ''), a.berakhir && h('div', { class: 'redup kecil' }, 'Sampai ' + tgl(a.berakhir))),
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
           h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
             : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('span', { class: 'redup kecil' }, 'Diatur super admin')
-            : h('div', { class: 'deret' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))))))));
-    } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
-  };
+            : h('div', { class: 'deret' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))));
 
   // Membuat subag.umum ikut membuat pelayanan bila belum ada; server memakai turunan ini hanya saat itu.
   const paket = async bidang => {
