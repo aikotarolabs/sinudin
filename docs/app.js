@@ -652,9 +652,9 @@ async function halamanAkun(main) {
           h('td', {}, h('b', {}, a.nama), h('div', { class: 'redup kecil' }, akunLengkap(a.username))),
           h('td', {}, PERAN[a.peran].replace(/ \(.*/, ''), a.berakhir && h('div', { class: 'redup kecil' }, 'Sampai ' + tgl(a.berakhir))),
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
-          h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
-            : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('span', { class: 'redup kecil' }, 'Diatur super admin')
-            : h('div', { class: 'deret' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))));
+          h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'aksi' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
+            : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('div', { class: 'aksi' }, h('span', { class: 'redup kecil' }, 'Diatur super admin'))
+            : h('div', { class: 'aksi' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))));
 
   // Membuat subag.umum ikut membuat pelayanan bila belum ada; server memakai turunan ini hanya saat itu.
   const paket = async bidang => {
