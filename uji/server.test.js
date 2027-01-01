@@ -829,6 +829,22 @@ test('akun lama pindah ke bidang: hak atas surat lamanya ikut, akun lama berhent
   assert.equal(ya('awal', {}, t).pengguna.peran, 'super'); tidak('awal', {}, admin, /Sesi berakhir/);
 });
 
+test('hapus akun: suratnya tetap, akun baku dan akun sendiri ditolak', () => {
+  const { ya, tidak, admin, orang } = siap();
+  const budi = orang('budi', 'petugas'); ya('surat.buat', umum(), budi);
+  tidak('akun.hapus', { username: 'admin' }, admin, /Akun sendiri/);
+  ya('akun.buat', { username: 'pelayanan', nama: 'P', peran: 'fo', sandi: acak('p') }, admin);
+  tidak('akun.hapus', { username: 'pelayanan' }, admin, /Akun baku/);
+  ya('akun.hapus', { username: 'budi' }, admin);
+  tidak('surat.daftar', { tahun: 2027 }, budi, /Sesi berakhir/);
+  assert.ok(!ya('akun.daftar', {}, admin).some(a => a.username === 'budi'));
+  assert.equal(ya('surat.daftar', { tahun: 2027 }, admin).baris.at(-1).dibuat_oleh, 'budi');
+  // Nama yang sudah diwariskan lewat pindah akun tidak bisa dipakai ulang.
+  orang('lama', 'petugas'); ya('akun.pindah', { username: 'lama', bidang: 'umum', nama: 'U', sandi: acak('u') }, admin);
+  ya('akun.hapus', { username: 'lama' }, admin);
+  tidak('akun.buat', { username: 'lama', nama: 'X', peran: 'petugas', sandi: acak('x') }, admin, /sudah dipakai/);
+});
+
 test('super admin mengatur tanpa menerbitkan nomor, akun baku perannya tetap', () => {
   const { kirimAsli, ya, tidak, admin, orang } = siap();
   const dinas = orang('subag.umum', 'admin'), fo = orang('pelayanan', 'fo');

@@ -641,7 +641,7 @@ async function halamanAkun(main) {
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
           h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'deret' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
             : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('span', { class: 'redup kecil' }, 'Diatur super admin')
-            : h('div', { class: 'deret' }, tombol('Edit', () => form(a), { i: 'pencil-simple' }), tombol('Ganti Password', () => aturUlang(a)))))))));
+            : h('div', { class: 'deret' }, tombol('Edit', () => form(a), { i: 'pencil-simple' }), tombol('Ganti Password', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))))))));
     } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
 
@@ -697,6 +697,8 @@ async function halamanAkun(main) {
       await minta('akun.sandi', { username: a.username, sandi: await turunkan(a.username, sandi) });
       serahkan(a.username, sandi);
     }));
+  const hapus = a => bukaDialog('Hapus akun ' + akunLengkap(a.username), h('p', {}, `Akun ${a.nama} hilang dari daftar dan tidak bisa dipakai masuk lagi. Surat yang pernah dibuatnya tetap ada. Akun baru dengan username yang sama dapat mengoreksi surat itu.`),
+    formulir([], 'Hapus akun', async () => { await minta('akun.hapus', { username: a.username }); dialog.close(); kabari('Akun dihapus'); await muat(); }, 'trash'));
   await muat();
 }
 
