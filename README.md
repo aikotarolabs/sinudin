@@ -24,25 +24,25 @@ Satu OPD, satu akun Google resmi, satu pasang server. Situsnya tetap satu.
 2. Jalankan `siapkan`, izinkan aksesnya, catat kode pemasangan di log.
 3. Deploy sebagai aplikasi web: dijalankan sebagai pemilik, dapat diakses siapa saja. Salin alamatnya.
 4. Di `docs/config.js`, tambahkan satu baris pada `SINUDIN_OPD`, misalnya `dinkes: 'https://script.google.com/macros/s/.../exec',` (huruf kecil, menjadi awalan akun, tidak boleh diganti setelah dipakai karena ikut tercetak di QR).
-5. Buka `https://sinudin.pages.dev/?opd=dinkes`, buat akun super admin beserta nama OPD, singkatan nomor, dan hari kerja. Catat password sementara `dinkes@subag.umum` dan `dinkes@pelayanan` yang tampil sesudahnya.
+5. Buka `https://sinudin.pages.dev/?opd=dinkes`, buat akun super admin `amd.udin` (password sama dengan OPD lain, agar sekali masuk berlaku untuk semua) beserta nama OPD, singkatan nomor, dan hari kerja. Catat password sementara `dinkes@subag.umum` dan `dinkes@pelayanan` yang tampil sesudahnya.
 6. Di Pengaturan, periksa Kode surat, Disposisi, Hari libur, Data pegawai, dan kop (Buku dan berkas). Bila pindah di tengah tahun, isi "Lanjutkan nomor lama" di Profil OPD dengan akun `subag.umum` sebelum membuat nomor. Salah isi bisa dihapus selama kodenya belum punya nomor.
 
 Setiap `server/Kode.js` berubah, salin ke proyek tiap OPD dan buat versi baru.
 
 ## Akun
 
-Semua OPD, termasuk Disdik, masuk dengan `opd@bidang`, misalnya `disdik@sekretariat` atau `dinkes@umum`. Bagian sebelum `@` memilih server dari `SINUDIN_OPD`, bagian sesudahnya nama akun di tab "Akun". Untuk akun per orang dalam satu bidang, pakai titik: `disdik@sekretariat.budi`.
+Selain super admin, semua akun masuk dengan `opd@bidang`, misalnya `disdik@sekretariat` atau `dinkes@umum`. Bagian sebelum `@` memilih server dari `SINUDIN_OPD`, bagian sesudahnya nama akun di tab "Akun". Untuk akun per orang dalam satu bidang, pakai titik: `disdik@sekretariat.budi`.
 
 | Akun | Peran | Tugas |
 | --- | --- | --- |
-| `opd@amd.udin` | Super admin | Mengatur dan memeriksa semua pengaturan, akun admin, lambang negara, dan mengoreksi surat tahun mana pun. Tidak membuat nomor atau mencatat surat masuk. Bila OPD lebih dari satu, pindah OPD dari judul Pengaturan; tiap OPD punya login sendiri |
+| `amd.udin` | Super admin semua OPD | Masuk tanpa awalan OPD, sekali untuk semua OPD. Halaman "Semua OPD" menampilkan jumlah surat tiap OPD dan membuka datanya. Mengatur semua pengaturan, akun admin, lambang negara, dan mengoreksi surat tahun mana pun. Tidak membuat nomor atau mencatat surat masuk |
 | `opd@subag.umum` | Admin dinas | Pengaturan OPD, akun bidang, nomor surat keluar, dan surat masuk. Hanya akun ini yang menghapus pegawai dan mengisi atau menghapus nomor lama |
 | `opd@pelayanan` | Operator pelayanan | Nomor surat keluar dan surat masuk |
 | `opd@namabidang` | Operator bidang | Nomor surat keluar |
 
 Tiga akun pertama adalah akun baku (`AKUN_BAKU`): perannya tetap dan namanya tidak bisa diganti.
 
-Akun lama Disdik tetap bisa masuk dengan nama lama, dengan atau tanpa `disdik@`. Namanya diganti satu per satu di Pengaturan, Akun, Edit; akun sendiri lewat "Ganti username". Akun mendapat password baru karena password terikat pada username. Akun lama dinonaktifkan, dan suratnya tetap bisa dikoreksi dari akun baru. Nomor dan QR tidak berubah.
+Akun lama Disdik tetap bisa masuk dengan nama lama, dengan atau tanpa `disdik@`. Namanya diganti satu per satu di Pengaturan, Akun, Edit; akun sendiri lewat "Ganti username". Akun mendapat password baru karena password terikat pada username. Akun lama dinonaktifkan, dan suratnya tetap bisa dikoreksi dari akun baru. Nomor dan QR tidak berubah. Khusus super admin, akun lamanya dan catatan pergantiannya dihapus saat `siapkan` dijalankan.
 
 ## Buat Surat
 

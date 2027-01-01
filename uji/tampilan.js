@@ -20,7 +20,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await p.waitForTimeout(1500); await foto('1-pasang');
     await p.getByRole('button', { name: 'Buat akun' }).click();
     await p.getByText('Serahkan data').waitFor(); await foto('1a-baku'); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
-    await p.getByRole('heading', { name: 'Pengaturan' }).waitFor(); assert.equal(await p.getByRole('link', { name: /^Buat/ }).count(), 0); await foto('1b-super');
+    await p.getByRole('heading', { name: 'Semua OPD' }).waitFor(); assert.equal(await p.getByRole('link', { name: /^Buat/ }).count(), 0); await foto('1b-super');
     await masukBaku(p, sandiDinas);
     await p.getByRole('heading', { name: 'Buat nomor surat' }).waitFor(); await p.getByText('Belum ada surat').waitFor(); await foto('2-kode');
     const umum = async (kd, ph, pr) => { await p.locator('.kode button', { hasText: kd }).first().click(); await p.getByLabel('Penerima').fill(ph); await p.getByLabel('Perihal').fill(pr); await p.getByRole('button', { name: 'Buat nomor', exact: true }).click(); await p.locator('.hasil').waitFor(); return p.locator('.hasil output').getAttribute('aria-label'); };
@@ -116,7 +116,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await p.getByRole('link', { name: 'Surat masuk' }).click(); await p.locator('tbody tr').nth(1).waitFor(); await foto('9-surat-masuk');
 
     // Super admin mengubah riwayat tahun lalu.
-    await p.getByRole('button', { name: 'Keluar' }).click(); await p.getByLabel('Username').fill('disdik@amd.udin'); await p.getByLabel('Password', { exact: true }).fill('sandi-uji-1'); await p.getByRole('button', { name: 'Masuk' }).click(); await p.locator('.rangka').waitFor();
+    await p.getByRole('button', { name: 'Keluar' }).click(); await p.getByLabel('Username').fill('amd.udin'); await p.getByLabel('Password', { exact: true }).fill('sandi-uji-1'); await p.getByRole('button', { name: 'Masuk' }).click(); await p.locator('.rangka').waitFor();
     await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByRole('heading', { name: 'Surat keluar' }).waitFor(); await p.getByLabel('Tahun', { exact: true }).selectOption('2026'); await p.getByLabel('Kode surat').selectOption('090'); await p.getByText('45 surat, halaman').waitFor();
     await p.locator('tbody tr').first().click(); await p.getByRole('button', { name: 'Ubah isi' }).click(); await p.getByLabel('Yang ditugaskan').waitFor(); await foto('13-ubah-tahun-lalu');
     await p.getByLabel('Yang ditugaskan').fill('Pegawai Benar'); await p.getByRole('button', { name: 'Simpan perubahan' }).click(); await p.getByRole('cell', { name: 'Pegawai Benar' }).waitFor();

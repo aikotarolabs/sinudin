@@ -110,7 +110,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
 
     // Akun masuk tanpa awalan dan dengan awalan.
     const masuk = async (u, s) => { await klik('Keluar'); await p.getByLabel('Username').fill(u); await p.locator('#app [name=sandi]').fill(s); await klik('Masuk'); };
-    await masuk('subag.umum', 'sandi-uji-1'); await p.locator('.rangka').waitFor(); await masuk('disdik@amd.udin', 'sandi-uji-1'); await p.locator('.rangka').waitFor();
+    await masuk('subag.umum', 'sandi-uji-1'); await p.locator('.rangka').waitFor(); await masuk('amd.udin', 'sandi-uji-1'); await p.locator('.rangka').waitFor();
     // Super admin: tetap mengoreksi isi surat, tidak membuat yang baru.
     await p.goto('http://localhost:8081/#surat'); await p.getByLabel('Cari surat').fill('Hal yang diubah'); await p.getByRole('cell', { name: 'Hal yang diubah', exact: true }).click(); await klik('Ubah surat'); await p.getByLabel('Hal', { exact: true }).waitFor(); await p.reload(); await p.getByRole('heading', { name: 'Pengaturan' }).waitFor();
     await p.goto('http://localhost:8081/#atur=kop'); await p.getByRole('cell', { name: 'Lambang negara' }).waitFor(); await foto('n9-super-kop');
