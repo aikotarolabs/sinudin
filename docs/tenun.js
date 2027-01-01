@@ -18,7 +18,17 @@ function motif(x, y) {
   return 0;
 }
 
-function tenun(kanvas, { sel = 7, kilau = false, diam = false } = {}) {
+// Pita pendek untuk menu samping: saik galamai memanjang, diapit dua benang tepi (16 baris).
+function pita(x, y) {
+  const r = y % 16;
+  if (r === 0 || r === 15) return 2;
+  if (r === 1 || r === 14) return x % 3 === 1 ? 1 : 0;
+  if (r < 3 || r > 12) return 0;
+  const d = Math.abs((x % 28) - 14) / 14 + Math.abs(r - 7.5) / 5;
+  return d < 0.35 || (d > 0.75 && d <= 1.05) ? 2 : (d > 0.5 && d <= 0.75) || (d > 1.4 && (x + r) % 2 === 0) ? 1 : 0;
+}
+
+function tenun(kanvas, { sel = 7, kilau = false, diam = false, pola = motif } = {}) {
   const tenang = diam || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const g = kanvas.getContext('2d');
   const lapis = () => document.createElement('canvas');
@@ -29,7 +39,7 @@ function tenun(kanvas, { sel = 7, kilau = false, diam = false } = {}) {
     k.width = L; k.height = T;
     const s = sel * devicePixelRatio;
     for (let b = 0; b * s < T; b++) for (let i = 0; i * s < L; i++) {
-      const v = motif(i, b);
+      const v = pola(i, b);
       if (!v) continue;
       c.fillStyle = v === 2 ? kuning : putih;
       c.fillRect(i * s, T - (b + 1) * s, s * 0.88, s * 0.5);
