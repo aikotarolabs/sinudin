@@ -108,6 +108,7 @@ var AKSI = {
   'akun.ubah': { peran: ['admin'], jalan: akunUbah },
   'akun.pindah': { peran: ['admin'], jalan: akunPindah },
   'akun.sandi': { peran: ['admin'], jalan: akunSandi },
+  'akun.hapus': { peran: ['admin'], jalan: akunHapus },
   'kode.simpan': { peran: ['admin'], jalan: kodeSimpan },
   'kode.hapus': { peran: ['admin'], jalan: kodeHapus },
   'libur.simpan': { peran: ['admin'], jalan: liburSimpan },
@@ -1635,7 +1636,7 @@ function akunDaftar() {
 function akunBuat(p, u) {
   var a = akunBaru(p, peranBoleh(p.peran, u), 'ya');
   return denganKunci(function () {
-    if (cariAkun(a.username)) throw galat('Username ' + a.username + ' sudah dipakai.');
+    if (cariAkun(a.username) || diwarisi(a.username)) throw galat('Username ' + a.username + ' sudah dipakai.');
     tambah(tabAkun(), KOLOM.akun, a);
     catat(u.username, 'Buat akun', a.username + ' sebagai ' + a.peran);
     return {};
@@ -1690,6 +1691,7 @@ function akunPindah(p, u) {
       if (tujuan.aktif !== 'ya') throw galat('Akun ' + bidang + ' sudah tidak aktif. Pilih nama lain.');
       if (p.gabung !== true) return { ada: true, nama: tujuan.nama };
     }
+    if (!tujuan && diwarisi(bidang)) throw galat('Username ' + bidang + ' sudah dipakai.');
     var baru = tujuan || akunBaru({ username: bidang, nama: p.nama, sandi: p.sandi, berakhir: a.berakhir }, a.peran, diri ? 'tidak' : 'ya');
     baru.lama = namaLama(baru).concat(namaLama(a), a.username).join(',');
     if (tujuan) tulis(tabAkun(), KOLOM.akun, baru, baru._baris); else tambah(tabAkun(), KOLOM.akun, baru);
@@ -1706,6 +1708,20 @@ function akunSandi(p, u) {
     pasangSandi(a, p.sandi, 'ya');
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
     catat(u.username, 'Ganti password akun', a.username);
+    return {};
+  });
+}
+
+// Nama yang suratnya sudah diwariskan ke akun lain tidak boleh dipakai ulang walau akunnya dihapus.
+function diwarisi(username) { return baca(tabAkun(), KOLOM.akun).some(function (a) { return namaLama(a).indexOf(username) >= 0; }); }
+
+// Hanya baris akun yang dihapus. Surat dan catatannya tetap menyimpan nama pembuatnya.
+function akunHapus(p, u) {
+  return denganKunci(function () {
+    var a = akunLain(p, u);
+    if (akunBaku(a.username)) throw galat('Akun baku ' + a.username + ' tidak dapat dihapus.');
+    tabAkun().deleteRow(a._baris);
+    catat(u.username, 'Hapus akun', a.username);
     return {};
   });
 }
