@@ -40,7 +40,7 @@ Selain super admin, semua akun masuk dengan `opd@bidang`, misalnya `disdik@sekre
 | `opd@pelayanan` | Operator pelayanan | Nomor surat keluar dan surat masuk |
 | `opd@namabidang` | Operator bidang | Nomor surat keluar |
 
-Tiga akun pertama adalah akun baku (`AKUN_BAKU`): perannya tetap dan namanya tidak bisa diganti. Akun lain bisa dihapus lewat Pengaturan, Akun, Hapus; surat yang pernah dibuatnya tetap ada.
+Tiga akun pertama adalah akun baku (`AKUN_BAKU`): perannya tetap dan namanya tidak bisa diganti. Membuat atau mengganti nama akun menjadi `subag.umum` ikut membuat `pelayanan` bila belum ada. Akun lain bisa dihapus lewat Pengaturan, Akun, Hapus; surat yang pernah dibuatnya tetap ada.
 
 Akun lama Disdik tetap bisa masuk dengan nama lama, dengan atau tanpa `disdik@`. Namanya diganti satu per satu di Pengaturan, Akun, Edit; akun sendiri lewat "Ganti username". Akun mendapat password baru karena password terikat pada username. Akun lama dinonaktifkan, dan suratnya tetap bisa dikoreksi dari akun baru. Nomor dan QR tidak berubah. Khusus super admin, akun lamanya dan catatan pergantiannya dihapus saat `siapkan` dijalankan.
 

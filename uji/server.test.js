@@ -29,7 +29,9 @@ function siap(waktu = '2027-03-01T09:00:00') {
   const tidak = (aksi, data, token, pola) => { const r = s.kirim(aksi, data, token); assert.equal(r.ok, false, aksi + ' seharusnya ditolak'); assert.match(r.pesan, pola); return r; };
   const admin = ya('pasang', { kode: s.keadaan.prop.KODE_PASANG, username: 'admin', nama: 'Admin', sandi: acak('a') }).token;
   const orang = (username, peran, lain) => {
-    ya('akun.buat', { username, nama: username, peran, sandi: acak('sementara'), ...lain }, admin);
+    // Akun pelayanan sudah ikut dibuat bila subag.umum dibuat lebih dulu.
+    if (username !== 'pelayanan' || !ya('akun.daftar', {}, admin).some(x => x.username === username))
+      ya('akun.buat', { username, nama: username, peran, sandi: acak('sementara'), pelayanan: acak('sementara'), ...lain }, admin);
     const t = ya('masuk', { username, sandi: acak('sementara') }).token;
     return ya('sandi.ganti', { lama: acak('sementara'), baru: acak(username) }, t).token;
   };
@@ -843,6 +845,22 @@ test('hapus akun: suratnya tetap, akun baku dan akun sendiri ditolak', () => {
   orang('lama', 'petugas'); ya('akun.pindah', { username: 'lama', bidang: 'umum', nama: 'U', sandi: acak('u') }, admin);
   ya('akun.hapus', { username: 'lama' }, admin);
   tidak('akun.buat', { username: 'lama', nama: 'X', peran: 'petugas', sandi: acak('x') }, admin, /sudah dipakai/);
+});
+
+test('membuat subag.umum ikut membuat pelayanan, sekali saja', () => {
+  const { ya, tidak, admin } = siap();
+  const d = { username: 'subag.umum', nama: 'S', peran: 'admin', sandi: acak('s') };
+  tidak('akun.buat', d, admin, /pelayanan/);
+  assert.equal(ya('akun.buat', { ...d, pelayanan: acak('p') }, admin).pelayanan, true);
+  assert.equal(ya('akun.daftar', {}, admin).find(a => a.username === 'pelayanan').peran, 'fo');
+  ya('masuk', { username: 'pelayanan', sandi: acak('p') });
+});
+
+test('pindah ke subag.umum juga membuat pelayanan', () => {
+  const { ya, admin, orang } = siap();
+  orang('subag.peg', 'admin');
+  assert.equal(ya('akun.pindah', { username: 'subag.peg', bidang: 'subag.umum', nama: 'S', sandi: acak('s'), pelayanan: acak('p') }, admin).pelayanan, true);
+  ya('masuk', { username: 'pelayanan', sandi: acak('p') });
 });
 
 test('super admin mengatur tanpa menerbitkan nomor, akun baku perannya tetap', () => {

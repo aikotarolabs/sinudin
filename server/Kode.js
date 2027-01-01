@@ -1637,10 +1637,24 @@ function akunBuat(p, u) {
   var a = akunBaru(p, peranBoleh(p.peran, u), 'ya');
   return denganKunci(function () {
     if (cariAkun(a.username) || diwarisi(a.username)) throw galat('Username ' + a.username + ' sudah dipakai.');
+    var paket = paketPelayanan(a.username, p.pelayanan);
     tambah(tabAkun(), KOLOM.akun, a);
     catat(u.username, 'Buat akun', a.username + ' sebagai ' + a.peran);
-    return {};
+    return simpanPaket(paket, u);
   });
+}
+
+// subag.umum dan pelayanan wajib ada berpasangan, jadi membuat yang pertama ikut membuat yang kedua bila belum ada.
+function paketPelayanan(username, sandi) {
+  if (username !== 'subag.umum' || cariAkun('pelayanan')) return null;
+  if (!sandi) throw galat('Muat ulang halaman, lalu ulangi agar akun pelayanan ikut dibuat.');
+  return akunBaru({ username: 'pelayanan', nama: AKUN_BAKU.pelayanan[1], sandi: sandi }, 'fo', 'ya');
+}
+function simpanPaket(paket, u) {
+  if (!paket) return {};
+  tambah(tabAkun(), KOLOM.akun, paket);
+  catat(u.username, 'Buat akun', 'pelayanan sebagai fo');
+  return { pelayanan: true };
 }
 
 function peranBoleh(peran, u) {
@@ -1693,12 +1707,15 @@ function akunPindah(p, u) {
     }
     if (!tujuan && diwarisi(bidang)) throw galat('Username ' + bidang + ' sudah dipakai.');
     var baru = tujuan || akunBaru({ username: bidang, nama: p.nama, sandi: p.sandi, berakhir: a.berakhir }, a.peran, diri ? 'tidak' : 'ya');
+    var paket = paketPelayanan(bidang, p.pelayanan);
     baru.lama = namaLama(baru).concat(namaLama(a), a.username).join(',');
     if (tujuan) tulis(tabAkun(), KOLOM.akun, baru, baru._baris); else tambah(tabAkun(), KOLOM.akun, baru);
     a.aktif = 'tidak';
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
     catat(u.username, 'Pindahkan akun', a.username + ' menjadi ' + bidang);
-    return diri ? { token: buatToken(baru) } : {};
+    var hasil = simpanPaket(paket, u);
+    if (diri) hasil.token = buatToken(baru);
+    return hasil;
   });
 }
 

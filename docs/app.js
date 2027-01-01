@@ -645,8 +645,14 @@ async function halamanAkun(main) {
     } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
 
-  const serahkan = (username, sandi) => {
-    serahkanSandi([[username, sandi]]);
+  // Membuat subag.umum ikut membuat pelayanan bila belum ada; server memakai turunan ini hanya saat itu.
+  const paket = async bidang => {
+    if (bidang !== 'subag.umum') return [undefined, () => []];
+    const sandi = sandiAcak();
+    return [await turunkan('pelayanan', sandi), r => r.pelayanan ? [['pelayanan', sandi]] : []];
+  };
+  const serahkan = (username, sandi, lain = []) => {
+    serahkanSandi([[username, sandi], ...lain]);
     muat();
   };
 
@@ -669,26 +675,30 @@ async function halamanAkun(main) {
         dialog.close(); kabari('Akun disimpan'); return muat();
       }
       const sandi = sandiAcak();
-      await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi) });
-      serahkan(username, sandi);
+      const [pelayanan, ikut] = await paket(username);
+      const r = await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi), pelayanan });
+      serahkan(username, sandi, ikut(r));
     }));
   };
 
   // Surat lama tetap milik akun barunya. Akun yang dipindahkan tidak bisa dipakai masuk lagi.
   const pindah = async (a, bidang) => {
-    const sandi = sandiAcak(), data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi) };
+    const sandi = sandiAcak(), [pelayanan, ikut] = await paket(bidang);
+    const data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi), pelayanan };
     const r = await minta('akun.pindah', data);
-    if (!r.ada) return serahkan(bidang, sandi);
+    if (!r.ada) return serahkan(bidang, sandi, ikut(r));
     bukaDialog('Gabungkan akun', h('p', {}, `${akunLengkap(bidang)} sudah ada (${r.nama}). Surat buatan ${a.nama} akan bisa dikoreksi oleh akun itu, dan ${akunLengkap(a.username)} berhenti berlaku.`),
-      formulir([], 'Gabungkan', async () => { await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); await muat(); }));
+      formulir([], 'Gabungkan', async () => { const g = await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); if (ikut(g).length) serahkanSandi(ikut(g)); await muat(); }));
   };
   const pindahDiri = a => bukaDialog('Ganti username ' + akunLengkap(a.username), h('p', { class: 'redup' }, 'Username lama berhenti berlaku. Surat, nomor, dan QR tidak berubah.'), formulir([
     isian('Bidang', isianBidang(superAdmin() ? SUPER : a.peran === 'admin' ? 'subag.umum' : ''), superAdmin() ? `${SUPER} masuk tanpa awalan OPD` : `Setelah @, menjadi ${opd}@bidang`),
     isian('Nama', input('nama', { value: a.nama, maxlength: 100, autocomplete: 'off' })), sandiBaru('Password baru')
   ], 'Ganti username', async f => {
     const bidang = f.username.trim().toLowerCase();
-    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi) });
+    const [pelayanan, ikut] = await paket(bidang);
+    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi), pelayanan });
     simpanSesi(r.token); dialog.close(); await mulai(); kabari('Akun Anda sekarang ' + akunLengkap(bidang));
+    if (ikut(r).length) serahkanSandi(ikut(r));
   }));
 
   const aturUlang = a => bukaDialog('Ganti Password ' + akunLengkap(a.username), h('p', {}, `Password lama ${a.nama} tidak berlaku lagi dan sesi yang sedang terbuka akan berakhir.`),
