@@ -355,7 +355,7 @@ function halamanTulis(wadah) {
         }
         berubah();
       };
-      return isian('Penandatangan', el, !pejabat.length && 'Admin dapat menyimpan daftar penandatangan di Pengaturan, Kop dan penandatangan.');
+      return isian('Penandatangan', el, !pejabat.length && 'Admin dapat menyimpan daftar penandatangan di Pengaturan, Kop dan Penandatangan.');
     })();
 
     formUtama = formulir([pilihanKode, buku, t.isian.map(x => isianNaskah(x, v, (id, nilai) => { v[id] = nilai; berubah(); })), ttd, sendiri],

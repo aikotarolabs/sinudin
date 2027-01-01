@@ -67,16 +67,16 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await p.locator('.jenis-naskah button', { hasText: 'Nota Dinas' }).click(); assert.equal(await p.getByLabel('Hal', { exact: true }).inputValue(), 'Draf nota'); await klik('Kosongkan'); assert.equal(await p.getByLabel('Hal', { exact: true }).inputValue(), '');
 
     // Terhubung ke daftar surat: ubah isi, nomor tetap.
-    await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByText(`${terbit} surat, halaman`).waitFor(); await p.getByLabel('Cari surat').fill('Hal contoh'); await p.waitForTimeout(900);
+    await p.getByRole('link', { name: 'Surat Keluar' }).click(); await p.getByText(`${terbit} surat, halaman`).waitFor(); await p.getByLabel('Cari surat').fill('Hal contoh'); await p.waitForTimeout(900);
     const baris = p.locator('tbody tr', { has: p.getByRole('cell', { name: 'Hal contoh', exact: true }) }).last();
     await baris.click(); await klik('Lihat dan cetak surat'); await p.locator('dialog .naskah').waitFor(); await foto('n4-lihat'); await klik('Tutup');
     await baris.click(); const nomor = await p.locator('dialog h2').textContent(); await klik('Ubah surat'); await p.getByLabel('Hal', { exact: true }).fill('Hal yang diubah'); await foto('n5-ubah'); await klik('Simpan surat');
     await p.locator('.hasil output').waitFor(); assert.equal(await p.locator('.hasil output').getAttribute('aria-label'), nomor);
-    await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByLabel('Cari surat').fill('Hal yang diubah'); await p.getByText('1 surat, halaman').waitFor();
+    await p.getByRole('link', { name: 'Surat Keluar' }).click(); await p.getByLabel('Cari surat').fill('Hal yang diubah'); await p.getByText('1 surat, halaman').waitFor();
 
     // Nomor saja, lalu suratnya ditulis menyusul.
-    await p.getByRole('link', { name: 'Buat nomor' }).click(); await p.locator('.kode button', { hasText: '800' }).first().click(); await p.getByLabel('Penerima').fill('BKPSDM'); await p.getByLabel('Perihal').fill('Menyusul'); await klik('Buat nomor'); await p.locator('.hasil').waitFor();
-    await p.getByRole('link', { name: 'Surat keluar' }).click(); await p.getByLabel('Cari surat').fill('Menyusul'); await p.getByRole('cell', { name: 'Menyusul', exact: true }).click(); await klik('Tulis suratnya'); await p.getByText('Pilih jenis naskah untuk nomor 800/').waitFor();
+    await p.getByRole('link', { name: 'Buat Nomor' }).click(); await p.locator('.kode button', { hasText: '800' }).first().click(); await p.getByLabel('Penerima').fill('BKPSDM'); await p.getByLabel('Perihal').fill('Menyusul'); await klik('Buat nomor'); await p.locator('.hasil').waitFor();
+    await p.getByRole('link', { name: 'Surat Keluar' }).click(); await p.getByLabel('Cari surat').fill('Menyusul'); await p.getByRole('cell', { name: 'Menyusul', exact: true }).click(); await klik('Tulis suratnya'); await p.getByText('Pilih jenis naskah untuk nomor 800/').waitFor();
 
     // Admin menambah isian dan template tanpa mengubah kode.
     await p.goto('http://localhost:8081/#atur=naskah'); await p.locator('tr', { hasText: 'Surat Keterangan' }).getByRole('button', { name: 'Ubah' }).click(); await foto('n6-template');
