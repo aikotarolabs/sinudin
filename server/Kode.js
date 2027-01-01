@@ -18,7 +18,7 @@ var KOLOM = {
     'penugas', 'nomor_asli', 'berkas', 'nip', 'naskah'],
   pegawai: ['nip', 'nama', 'jabatan', 'aktif', 'pangkat'],
   saldo: ['tahun', 'nip', 'awal', 'dasar', 'berkas', 'dibuat_oleh', 'dibuat_pada', 'diubah_oleh', 'diubah_pada'],
-  akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai', 'lama'],
+  akun: ['username', 'nama', 'peran', 'aktif', 'berakhir', 'garam', 'sandi', 'ganti_sandi', 'versi', 'gagal', 'terkunci_sampai', 'lama', 'sandi_awal'],
   kode: ['kode', 'nama', 'jenis', 'aktif'],
   libur: ['tanggal', 'keterangan'],
   agenda: ['kunci', 'agenda', 'diterima', 'tanggal', 'nomor', 'asal', 'perihal', 'disposisi', 'berkas', 'status', 'alasan',
@@ -67,6 +67,10 @@ var SEMUA = ['admin', 'petugas', 'fo', 'tamu'];
 var PERAN_TINGGI = ['admin', 'super'];
 // Akun baku tiap OPD. Namanya terikat pada perannya dan tidak dipindahkan.
 var AKUN_BAKU = { 'amd.udin': ['super', 'Super Admin'], 'subag.umum': ['admin', 'Subbagian Umum'], 'pelayanan': ['fo', 'Pelayanan'] };
+
+// Satu server melayani semua OPD. OPD utama memakai properti dan Sheet yang sudah ada sejak awal; OPD lain punya Sheet, folder, dan properti berawalan sendiri.
+var OPD_UTAMA = 'disdik';
+var OPD_AKTIF = ''; // OPD yang sedang dilayani permintaan ini, kosong berarti OPD utama
 
 // Setiap aksi wajib menyebut perannya. Aksi tanpa peran dapat dipanggil tanpa login.
 var AKSI = {
@@ -125,7 +129,11 @@ var AKSI = {
   'kop.simpan': { peran: ['admin'], jalan: kopSimpan },
   'tahun.buka': { peran: ['admin'], jalan: tahunBuka },
   'tahun.kunci': { peran: ['admin'], jalan: tahunKunci },
-  'log.daftar': { peran: ['admin'], jalan: logDaftar }
+  'log.daftar': { peran: ['admin'], jalan: logDaftar },
+  // Hanya super admin.
+  'opd.daftar': { peran: ['super'], jalan: opdDaftar },
+  'opd.buat': { peran: ['super'], jalan: opdBuat },
+  'opd.hapus': { peran: ['super'], jalan: opdHapus }
 };
 
 /* ---------- Pintu masuk ---------- */
@@ -140,6 +148,12 @@ function doPost(e) {
     var aksi = Object.prototype.hasOwnProperty.call(AKSI, p.aksi) ? AKSI[p.aksi] : null;
     if (!aksi) throw galat('Aksi tidak dikenal.');
     var pengguna = null;
+    // Situs versi lama tidak mengirim opd dan hanya mengenal OPD utama.
+    OPD_AKTIF = '';
+    if (p.opd && p.opd !== OPD_UTAMA) {
+      if (daftarOpd().indexOf(p.opd) < 0) throw galat('OPD "' + teks(p.opd, 'OPD', 50) + '" tidak dikenal. Periksa tulisan sebelum tanda @.', 'OPD');
+      OPD_AKTIF = p.opd;
+    }
     if (aksi.peran) {
       pengguna = periksaSesi(p.token);
       if (pengguna.peran === 'super' ? aksi.tanpaSuper : aksi.peran.indexOf(pengguna.peran) < 0) throw galat('Akun Anda tidak punya hak untuk tindakan ini.', 'HAK');
@@ -166,6 +180,7 @@ function galat(pesan, jenis) {
   return err;
 }
 
+// shortcut: kunci ini satu untuk semua OPD, pisahkan per OPD bila pesan "Server sedang ramai" sering muncul
 function denganKunci(kerja) {
   var kunci = LockService.getScriptLock();
   if (!kunci.tryLock(25000)) throw galat('Server sedang ramai. Tekan simpan sekali lagi.', 'RAMAI');
@@ -180,7 +195,27 @@ function denganKunci(kerja) {
 
 /* ---------- Penyimpanan ---------- */
 
-function prop() { return PropertiesService.getScriptProperties(); }
+function prop() {
+  var p = PropertiesService.getScriptProperties();
+  if (!OPD_AKTIF) return p;
+  var awalan = 'OPD_' + OPD_AKTIF + '_';
+  return {
+    getProperty: function (k) { return p.getProperty(awalan + k); },
+    setProperty: function (k, v) { p.setProperty(awalan + k, v); },
+    deleteProperty: function (k) { p.deleteProperty(awalan + k); },
+    getProperties: function () {
+      var semua = p.getProperties(), milik = {};
+      Object.keys(semua).forEach(function (k) { if (k.indexOf(awalan) === 0) milik[k.slice(awalan.length)] = semua[k]; });
+      return milik;
+    }
+  };
+}
+
+function diOpd(opd, kerja) {
+  var semula = OPD_AKTIF;
+  OPD_AKTIF = opd === OPD_UTAMA ? '' : opd;
+  try { return kerja(); } finally { OPD_AKTIF = semula; }
+}
 
 function buku() {
   var id = prop().getProperty('SHEET_ID');
@@ -262,34 +297,42 @@ function pilihan(nilai, daftar, nama) {
 
 /* ---------- Pemasangan ---------- */
 
-function siapkan() {
+// Sheet, rahasia, dan tab awal untuk OPD yang sedang aktif. Aman diulang: yang sudah ada tidak diubah.
+function siapkanData(nama) {
   var p = prop();
-  if (!p.getProperty('SHEET_ID')) {
-    p.setProperty('SHEET_ID', SpreadsheetApp.create('SINUDIN - Data Pusat').getId());
-  }
+  if (!p.getProperty('SHEET_ID')) p.setProperty('SHEET_ID', SpreadsheetApp.create(nama).getId());
   if (!p.getProperty('RAHASIA')) p.setProperty('RAHASIA', Utilities.getUuid() + Utilities.getUuid());
   tab('Akun', KOLOM.akun, true);
   tab('Libur', KOLOM.libur, true);
   tab('Log', KOLOM.log, true);
-  // Kolom baru diberi judul di tab yang sudah ada.
-  [['Akun', KOLOM.akun], ['Pegawai', KOLOM.pegawai]].forEach(function (x) {
-    var l = tab(x[0], x[1]);
-    if (l) denganKunci(function () { l.getRange(1, 1, 1, x[1].length).setValues([x[1]]); });
-  });
   var kode = tab('Kode', KOLOM.kode, true);
   if (kode.getLastRow() < 2) {
-    KODE_AWAL.forEach(function (k) {
-      tambah(kode, KOLOM.kode, { kode: k[0], nama: k[1], jenis: k[2], aktif: k[3] });
-    });
+    tulisBanyak(kode, KOLOM.kode, KODE_AWAL.map(function (k) { return { kode: k[0], nama: k[1], jenis: k[2], aktif: k[3] }; }));
   }
   if (!tabPenerima()) {
     var penerima = tab('Penerima Disposisi', KOLOM.penerima, true);
-    PENERIMA_AWAL.forEach(function (n) { tambah(penerima, KOLOM.penerima, { nama: n }); });
+    if (!OPD_AKTIF) tulisBanyak(penerima, KOLOM.penerima, PENERIMA_AWAL.map(function (n) { return { nama: n }; }));
   }
-  // Kolom baru diberi judul di buku yang sudah ada.
-  buku().getSheets().filter(function (l) { return /^(Uji|Surat) \d{4}$/.test(l.getName()); }).forEach(function (l) {
-    denganKunci(function () { l.getRange(1, 1, 1, KOLOM.surat.length).setValues([KOLOM.surat]); });
+}
+
+// Kolom baru diberi judul di tab dan buku yang sudah ada.
+function rapikanKolom() {
+  denganKunci(function () {
+    [['Akun', KOLOM.akun], ['Pegawai', KOLOM.pegawai]].forEach(function (x) {
+      var l = tab(x[0], x[1]);
+      if (l) l.getRange(1, 1, 1, x[1].length).setValues([x[1]]);
+    });
+    buku().getSheets().filter(function (l) { return /^(Uji|Surat) \d{4}$/.test(l.getName()); }).forEach(function (l) {
+      l.getRange(1, 1, 1, KOLOM.surat.length).setValues([KOLOM.surat]);
+    });
   });
+}
+
+function siapkan() {
+  var p = prop();
+  siapkanData('SINUDIN - Data Pusat');
+  rapikanKolom();
+  daftarOpd().forEach(function (o) { diOpd(o, rapikanKolom); });
   var ada = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'tugasHarian'; });
   if (!ada) ScriptApp.newTrigger('tugasHarian').timeBased().everyDays(1).atHour(0).create();
   // Pemasangan dari sebelum ada super admin: akun pertama adalah pemilik aplikasi.
@@ -332,8 +375,16 @@ function lupakanSuperLama() {
   });
 }
 
+// Dua akun yang langsung ada di setiap OPD. Isi baku: { 'subag.umum': { sandi, sandi_awal }, pelayanan: {...} }.
+function akunAwal(baku) {
+  return ['subag.umum', 'pelayanan'].map(function (n) {
+    var b = baku && baku[n] || {};
+    return akunBaru({ username: n, nama: AKUN_BAKU[n][1], sandi: b.sandi, sandi_awal: b.sandi_awal }, AKUN_BAKU[n][0], 'ya');
+  });
+}
+
 function statusAplikasi() {
-  return { perluPasang: !!prop().getProperty('KODE_PASANG') };
+  return { perluPasang: !!prop().getProperty('KODE_PASANG'), banyakOpd: daftarOpd().length > 0 };
 }
 
 function pasangAdmin(p) {
@@ -343,13 +394,77 @@ function pasangAdmin(p) {
     if (!samaPersis(String(p.kode || '').trim().toUpperCase(), kode)) throw galat('Kode pemasangan salah.');
     var a = akunBaru(p, 'super', 'tidak');
     if (p.opd || p.singkatan) pasangOpd(p);
-    var baku = Object.keys(AKUN_BAKU).filter(function (n) { return n !== a.username && p.baku && p.baku[n]; }).map(function (n) {
-      return akunBaru({ username: n, nama: AKUN_BAKU[n][1], sandi: p.baku[n] }, AKUN_BAKU[n][0], 'ya');
-    });
-    [a].concat(baku).forEach(function (x) { tambah(tabAkun(), KOLOM.akun, x); });
+    [a].concat(p.baku ? akunAwal(p.baku) : []).forEach(function (x) { tambah(tabAkun(), KOLOM.akun, x); });
     prop().deleteProperty('KODE_PASANG');
     catat(a.username, 'Pasang', 'Akun admin pertama dibuat');
     return { token: buatToken(a) };
+  });
+}
+
+/* ---------- Daftar OPD, dikelola super admin ---------- */
+
+// OPD selain OPD utama. Inisialnya menjadi awalan akun dan ikut tercetak di QR, jadi tidak pernah diganti.
+function daftarOpd() { return JSON.parse(PropertiesService.getScriptProperties().getProperty('DAFTAR_OPD') || '[]'); }
+function simpanDaftarOpd(daftar) { PropertiesService.getScriptProperties().setProperty('DAFTAR_OPD', JSON.stringify(daftar)); }
+
+// shortcut: membuka Sheet tiap OPD satu per satu, simpan jumlahnya di CacheService bila OPD lewat 40
+function opdDaftar() {
+  var t = tahunKini();
+  var jumlah = function (masuk) { return tabSemua(t, masuk).reduce(function (n, s) { return n + Math.max(0, s.getLastRow() - 1); }, 0); };
+  return [OPD_UTAMA].concat(daftarOpd()).map(function (o) {
+    return diOpd(o, function () {
+      var x = { opd: o, nama: profil().nama, utama: o === OPD_UTAMA };
+      // Satu Sheet yang bermasalah tidak boleh menutup daftar OPD lain.
+      try { x.keluar = jumlah(); x.masuk = jumlah(true); } catch (err) { console.error(o + ': ' + err); x.galat = 'Data tidak dapat dibuka'; }
+      return x;
+    });
+  });
+}
+
+// OPD baru langsung siap dipakai: Sheet dan folder sendiri, lalu akun subag.umum dan pelayanan.
+function opdBuat(p, u) {
+  var opd = String(p.singkatan || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return denganKunci(function () {
+    var baru = profilBaru(p);
+    var daftar = daftarOpd();
+    if (opd.length < 2) throw galat('Singkatan OPD minimal 2 huruf.');
+    [OPD_UTAMA].concat(daftar).forEach(function (o) {
+      if (o === opd || diOpd(o, profil).singkatan === baru.singkatan) throw galat('Singkatan ' + baru.singkatan + ' sudah dipakai ' + diOpd(o, profil).nama + '.');
+    });
+    var libur = diOpd(OPD_UTAMA, function () { return baca(tabLibur(), KOLOM.libur); });
+    diOpd(opd, function () {
+      siapkanData('SINUDIN - Data ' + baru.singkatan);
+      DriveApp.getFileById(prop().getProperty('SHEET_ID')).moveTo(folderAplikasi());
+      pasangOpd(p);
+      tulisBanyak(tabLibur(), KOLOM.libur, libur);
+      tulisBanyak(tabAkun(), KOLOM.akun, akunAwal(p.baku));
+      catat(u.username, 'Tambah OPD', baru.nama);
+    });
+    // Didaftarkan paling akhir. Bila terputus di tengah, OPD belum muncul dan bisa dibuat ulang dengan singkatan yang sama.
+    simpanDaftarOpd(daftar.concat(opd));
+    diOpd(OPD_UTAMA, function () { catat(u.username, 'Tambah OPD', opd + ': ' + baru.nama); });
+    return { opd: opd };
+  });
+}
+
+// Untuk salah buat. OPD yang sudah punya surat tidak bisa dihapus.
+function opdHapus(p, u) {
+  return denganKunci(function () {
+    var daftar = daftarOpd();
+    if (daftar.indexOf(p.opd) < 0) throw galat('OPD ini tidak dapat dihapus.');
+    var nama = diOpd(p.opd, function () {
+      var isi = buku().getSheets().some(function (s) { return /^(Uji |Surat |Masuk )/.test(s.getName()) && s.getLastRow() > 1; });
+      if (isi) throw galat('OPD ini sudah punya surat, jadi tidak dapat dihapus.');
+      return profil().nama;
+    });
+    simpanDaftarOpd(daftar.filter(function (o) { return o !== p.opd; }));
+    diOpd(p.opd, function () {
+      var milik = prop();
+      folderAplikasi().setTrashed(true); // Sheet-nya ikut, 30 hari di Sampah Drive
+      Object.keys(milik.getProperties()).forEach(function (k) { milik.deleteProperty(k); });
+    });
+    diOpd(OPD_UTAMA, function () { catat(u.username, 'Hapus OPD', p.opd + ': ' + nama); });
+    return {};
   });
 }
 
@@ -462,14 +577,22 @@ function buatToken(a) {
   return isi + '.' + tandaTangan('sesi:' + isi);
 }
 
-function periksaSesi(token) {
-  var habis = galat('Sesi berakhir. Silakan masuk lagi.', 'SESI');
+function akunSesi(token) {
   var b = String(token || '').split('.');
-  if (b.length !== 2 || !samaPersis(b[1], tandaTangan('sesi:' + b[0]))) throw habis;
+  if (b.length !== 2 || !samaPersis(b[1], tandaTangan('sesi:' + b[0]))) return null;
   var isi = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(b[0])).getDataAsString());
-  if (isi.s < Date.now()) throw habis;
-  var a = cariAkun(isi.u);
-  if (!a || a.versi !== isi.v || !akunBerlaku(a)) throw habis;
+  var a = isi.s < Date.now() ? null : cariAkun(isi.u);
+  return a && a.versi === isi.v && akunBerlaku(a) ? a : null;
+}
+
+// Rahasia tiap OPD berbeda, jadi sesi satu OPD tidak berlaku di OPD lain. Kecuali super admin, yang akunnya hanya ada di OPD utama.
+function periksaSesi(token) {
+  var a = akunSesi(token);
+  if (!a && OPD_AKTIF) {
+    a = diOpd(OPD_UTAMA, function () { return akunSesi(token); });
+    if (a && a.peran !== 'super') a = null;
+  }
+  if (!a) throw galat('Sesi berakhir. Silakan masuk lagi.', 'SESI');
   return a;
 }
 
@@ -484,6 +607,7 @@ function akunBerlaku(a) {
 function masuk(p) {
   var username = String(p.username || '').trim().toLowerCase();
   var turunan = String(p.sandi || '');
+  if (akunBaku(username) && akunBaku(username)[0] === 'super') OPD_AKTIF = ''; // satu akun untuk semua OPD
   return denganKunci(function () {
     var salah = galat('Username atau password salah.');
     var a = cariAkun(username);
@@ -512,6 +636,7 @@ function masuk(p) {
 }
 
 function gantiSandi(p, u) {
+  if (u.peran === 'super') OPD_AKTIF = '';
   return denganKunci(function () {
     var a = cariAkun(u.username);
     if (!samaPersis(acakSandi(p.lama, a.garam), a.sandi)) throw galat('Password lama salah.');
@@ -523,7 +648,9 @@ function gantiSandi(p, u) {
   });
 }
 
-function pasangSandi(a, turunan, wajibGanti) {
+// Password awal disimpan terbaca agar bisa disalin lagi oleh pengelola akun, hanya sampai pemiliknya membuat password sendiri.
+function pasangSandi(a, turunan, wajibGanti, awal) {
+  a.sandi_awal = wajibGanti === 'ya' && /^[a-z0-9]{8,20}$/.test(String(awal || '')) ? awal : '';
   a.garam = Utilities.getUuid();
   a.sandi = acakSandi(turunan, a.garam);
   a.ganti_sandi = wajibGanti;
@@ -539,6 +666,8 @@ function dataAwal(p, u) {
   return {
     pengguna: { username: u.username, nama: u.nama, peran: u.peran, lama: namaLama(u), gantiSandi: u.ganti_sandi === 'ya' },
     hariIni: hariIni(),
+    opd: u.peran === 'super' ? [OPD_UTAMA].concat(daftarOpd()) : undefined,
+    banyakOpd: daftarOpd().length > 0,
     masaUji: kini < TAHUN_MULAI,
     tahunMulai: TAHUN_MULAI,
     tahun: daftarTahun().map(function (t) {
@@ -1139,7 +1268,10 @@ function folderAnak(kunci, nama, induk) {
   return f;
 }
 
-function folderAplikasi() { return folderAnak('FOLDER_APLIKASI', 'SINUDIN WEB APP'); }
+function folderAplikasi() {
+  if (!OPD_AKTIF) return folderAnak('FOLDER_APLIKASI', 'SINUDIN WEB APP');
+  return folderAnak('FOLDER_APLIKASI', 'SINUDIN - ' + OPD_AKTIF.toUpperCase(), diOpd(OPD_UTAMA, folderAplikasi));
+}
 function folderInduk() { return folderAnak('FOLDER_BERKAS', 'SINUDIN - Berkas Surat', folderAplikasi()); }
 
 // Hanya berkas buatan aplikasi ini yang dipindahkan. ID-nya tetap, jadi tautan dan data tidak berubah.
@@ -1617,7 +1749,8 @@ function akunBaru(p, peran, wajibGanti) {
   };
   if (!/^[a-z0-9._]{2,30}$/.test(a.username)) throw galat('Nama bidang 2 sampai 30 huruf kecil, angka, titik, atau garis bawah.');
   wajibPeranBaku(a.username, peran);
-  pasangSandi(a, p.sandi, wajibGanti);
+  if (OPD_AKTIF && peran === 'super') throw galat('Super admin hanya satu untuk semua OPD.');
+  pasangSandi(a, p.sandi, wajibGanti, p.sandi_awal);
   return a;
 }
 
@@ -1627,9 +1760,10 @@ function wajibPeranBaku(username, peran) {
   if (b && b[0] !== peran) throw galat('Akun ' + username + ' adalah akun baku dan perannya tetap ' + { super: 'Super admin', admin: 'Admin dinas', fo: 'Operator pelayanan' }[b[0]] + '.');
 }
 
-function akunDaftar() {
+function akunDaftar(p, u) {
   return baca(tabAkun(), KOLOM.akun).map(function (a) {
-    return { username: a.username, nama: a.nama, peran: a.peran, aktif: a.aktif, berakhir: a.berakhir, berlaku: akunBerlaku(a), lama: namaLama(a) };
+    return { username: a.username, nama: a.nama, peran: a.peran, aktif: a.aktif, berakhir: a.berakhir, berlaku: akunBerlaku(a), lama: namaLama(a),
+      sandi_awal: u.peran === 'super' || PERAN_TINGGI.indexOf(a.peran) < 0 ? a.sandi_awal : '' };
   });
 }
 
@@ -1637,24 +1771,10 @@ function akunBuat(p, u) {
   var a = akunBaru(p, peranBoleh(p.peran, u), 'ya');
   return denganKunci(function () {
     if (cariAkun(a.username) || diwarisi(a.username)) throw galat('Username ' + a.username + ' sudah dipakai.');
-    var paket = paketPelayanan(a.username, p.pelayanan);
     tambah(tabAkun(), KOLOM.akun, a);
     catat(u.username, 'Buat akun', a.username + ' sebagai ' + a.peran);
-    return simpanPaket(paket, u);
+    return {};
   });
-}
-
-// subag.umum dan pelayanan wajib ada berpasangan, jadi membuat yang pertama ikut membuat yang kedua bila belum ada.
-function paketPelayanan(username, sandi) {
-  if (username !== 'subag.umum' || cariAkun('pelayanan')) return null;
-  if (!sandi) throw galat('Muat ulang halaman, lalu ulangi agar akun pelayanan ikut dibuat.');
-  return akunBaru({ username: 'pelayanan', nama: AKUN_BAKU.pelayanan[1], sandi: sandi }, 'fo', 'ya');
-}
-function simpanPaket(paket, u) {
-  if (!paket) return {};
-  tambah(tabAkun(), KOLOM.akun, paket);
-  catat(u.username, 'Buat akun', 'pelayanan sebagai fo');
-  return { pelayanan: true };
 }
 
 function peranBoleh(peran, u) {
@@ -1676,6 +1796,7 @@ function akunUbah(p, u) {
     var a = akunLain(p, u);
     a.nama = teks(p.nama, 'Nama', 100, true);
     a.peran = peranBoleh(p.peran, u);
+    if (OPD_AKTIF && a.peran === 'super') throw galat('Super admin hanya satu untuk semua OPD.');
     wajibPeranBaku(a.username, a.peran);
     a.aktif = pilihan(p.aktif, ['ya', 'tidak'], 'status akun');
     a.berakhir = a.peran === 'tamu' ? tanggal(p.berakhir, 'Tanggal berakhir') : '';
@@ -1706,23 +1827,21 @@ function akunPindah(p, u) {
       if (p.gabung !== true) return { ada: true, nama: tujuan.nama };
     }
     if (!tujuan && diwarisi(bidang)) throw galat('Username ' + bidang + ' sudah dipakai.');
-    var baru = tujuan || akunBaru({ username: bidang, nama: p.nama, sandi: p.sandi, berakhir: a.berakhir }, a.peran, diri ? 'tidak' : 'ya');
-    var paket = paketPelayanan(bidang, p.pelayanan);
+    var baru = tujuan || akunBaru({ username: bidang, nama: p.nama, sandi: p.sandi, sandi_awal: p.sandi_awal, berakhir: a.berakhir }, a.peran, diri ? 'tidak' : 'ya');
     baru.lama = namaLama(baru).concat(namaLama(a), a.username).join(',');
     if (tujuan) tulis(tabAkun(), KOLOM.akun, baru, baru._baris); else tambah(tabAkun(), KOLOM.akun, baru);
     a.aktif = 'tidak';
+    a.sandi_awal = '';
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
     catat(u.username, 'Pindahkan akun', a.username + ' menjadi ' + bidang);
-    var hasil = simpanPaket(paket, u);
-    if (diri) hasil.token = buatToken(baru);
-    return hasil;
+    return diri ? { token: buatToken(baru) } : {};
   });
 }
 
 function akunSandi(p, u) {
   return denganKunci(function () {
     var a = akunLain(p, u);
-    pasangSandi(a, p.sandi, 'ya');
+    pasangSandi(a, p.sandi, 'ya', p.sandi_awal);
     tulis(tabAkun(), KOLOM.akun, a, a._baris);
     catat(u.username, 'Ganti password akun', a.username);
     return {};
@@ -1736,7 +1855,7 @@ function diwarisi(username) { return baca(tabAkun(), KOLOM.akun).some(function (
 function akunHapus(p, u) {
   return denganKunci(function () {
     var a = akunLain(p, u);
-    if (akunBaku(a.username)) throw galat('Akun baku ' + a.username + ' tidak dapat dihapus.');
+    if (akunBaku(a.username) && a.peran === 'super') throw galat('Akun ' + a.username + ' tidak dapat dihapus.');
     tabAkun().deleteRow(a._baris);
     catat(u.username, 'Hapus akun', a.username);
     return {};
@@ -2185,6 +2304,16 @@ function hapusUji() {
 
 // Berjalan setiap dini hari: membuka buku tahun baru, cadangan akhir tahun, dan cadangan mingguan.
 function tugasHarian() {
+  tugasOpd();
+  // Kegagalan satu OPD tidak menghambat OPD lain.
+  daftarOpd().forEach(function (o) {
+    try { diOpd(o, tugasOpd); } catch (err) { console.error('Tugas harian ' + o + ' gagal: ' + err); }
+  });
+  // Setelah buku dibuka, agar kegagalan impor tidak menghambat tahun baru. Scan disalin dulu agar impor memakai unggahan terbaru.
+  try { berkasLama(); } finally { imporRiwayat(); }
+}
+
+function tugasOpd() {
   denganKunci(function () {
     var t = tahunKini();
     // Buku tahun depan disiapkan sejak Desember, agar input pertama 1 Januari tidak berebut membuat tab.
@@ -2206,8 +2335,6 @@ function tugasHarian() {
       p.setProperty('DAFTAR_CADANGAN', JSON.stringify(daftar));
     }
   });
-  // Setelah buku dibuka, agar kegagalan impor tidak menghambat tahun baru. Scan disalin dulu agar impor memakai unggahan terbaru.
-  try { berkasLama(); } finally { imporRiwayat(); }
 }
 
 function cadangkan(nama) {

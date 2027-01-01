@@ -16,7 +16,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await p.goto('http://localhost:8081');
     for (const [l, v] of [['Kode pemasangan', kode], ['Nama OPD', 'Dinas Pendidikan'], ['Singkatan di nomor surat', 'DISDIK']]) await p.getByLabel(l).fill(v);
     await p.getByLabel('Password', { exact: true }).fill('sandi-uji-1');
-    await p.getByLabel('Nama', { exact: true }).fill('Admin Uji'); await p.getByLabel('Hari kerja').selectOption('ya'); await klik('Buat akun'); await p.getByText('Serahkan data').waitFor(); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await klik('Sudah dicatat'); await masukBaku(p, sandiDinas); await p.getByText('Belum ada surat').waitFor();
+    await p.getByLabel('Nama', { exact: true }).fill('Admin Uji'); await p.getByLabel('Hari kerja').selectOption('ya'); await klik('Buat akun'); await p.getByText('Serahkan data').waitFor(); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await klik('Selesai'); await masukBaku(p, sandiDinas); await p.getByText('Belum ada surat').waitFor();
 
     await p.goto('http://localhost:8081/#atur=kop'); await klik('Tambah penandatangan');
     await p.getByLabel('Jabatan').fill('a.n. Kepala Dinas Pendidikan\nSekretaris'); await p.getByLabel('Nama dan gelar').fill('Contoh Pejabat, S.Pd., M.M.'); await p.getByLabel('Pangkat/golongan').fill('Pembina Tingkat I'); await p.locator('dialog [name=nip]').fill('197001011995011001');
@@ -104,8 +104,8 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await p.getByRole('button', { name: 'Geser tab ke kanan' }).click(); await p.waitForFunction(() => document.querySelector('.tab').scrollLeft > 100); await p.setViewportSize({ width: 1360, height: 900 });
 
     // Akun bidang: buat, edit nama bidangnya, akun baku terkunci.
-    await klik('Tambah akun'); await p.getByLabel('Nama', { exact: true }).fill('Bidang SD'); await p.locator('dialog [name=username]').fill('sd'); await klik('Buat akun'); await klik('Sudah dicatat');
-    await p.locator('tr', { hasText: 'disdik@sd' }).getByRole('button', { name: 'Edit' }).click(); await foto('n8-edit'); await p.locator('dialog [name=username]').fill('bidang.sd'); await klik('Simpan'); await p.locator('dialog dd', { hasText: 'disdik@bidang.sd' }).waitFor(); await klik('Sudah dicatat'); await foto('n8a-akun');
+    await klik('Tambah akun'); await p.getByLabel('Nama', { exact: true }).fill('Bidang SD'); await p.locator('dialog [name=username]').fill('sd'); await klik('Buat akun'); await klik('Selesai');
+    await p.locator('tr', { hasText: 'disdik@sd' }).getByRole('button', { name: 'Edit' }).click(); await foto('n8-edit'); await p.locator('dialog [name=username]').fill('bidang.sd'); await klik('Simpan'); await p.locator('dialog dd', { hasText: 'disdik@bidang.sd' }).waitFor(); await klik('Selesai'); await foto('n8a-akun');
     assert.equal(await p.getByLabel('Cari akun').count(), 0, 'pencarian akun hanya untuk amd.udin');
     await p.locator('tr', { hasText: 'disdik@pelayanan' }).getByRole('button', { name: 'Edit' }).click(); assert.equal(await p.locator('dialog [name=username]').getAttribute('readonly'), ''); await klik('Tutup');
 

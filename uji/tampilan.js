@@ -19,7 +19,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await p.getByLabel('Nama OPD').fill('Dinas Pendidikan'); await p.getByLabel('Singkatan di nomor surat').fill('DISDIK'); await p.getByLabel('Hari kerja').selectOption('ya');
     await p.waitForTimeout(1500); await foto('1-pasang');
     await p.getByRole('button', { name: 'Buat akun' }).click();
-    await p.getByText('Serahkan data').waitFor(); await foto('1a-baku'); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
+    await p.getByText('Serahkan data').waitFor(); await foto('1a-baku'); const sandiDinas = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Selesai' }).click();
     await p.getByRole('heading', { name: 'Semua OPD' }).waitFor(); assert.equal(await p.getByRole('link', { name: /^Buat/ }).count(), 0); await foto('1b-super');
     await masukBaku(p, sandiDinas);
     await p.getByRole('heading', { name: 'Buat nomor surat' }).waitFor(); await p.getByText('Belum ada surat').waitFor(); await foto('2-kode');
@@ -58,7 +58,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
     await foto('7-akun');
     await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
     const sandi = await p.locator('dialog dd').nth(1).textContent();
-    await p.getByRole('button', { name: 'Sudah dicatat' }).click();
+    await p.getByRole('button', { name: 'Selesai' }).click();
     await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Hari libur' }).click(); await p.getByRole('button', { name: 'Atur di kalender' }).click();
     await p.getByRole('button', { name: 'Tandai libur nasional 2027' }).click(); await p.getByText('26 ditambah').waitFor();
     for (const t of ['11 Januari', '12 Januari']) await p.getByRole('button', { name: t + ' 2027' }).click();
@@ -72,7 +72,7 @@ const masukBaku = async (h, sandi) => { await h.getByRole('button', { name: 'Kel
 
     await p.getByRole('link', { name: 'Pengaturan' }).click(); await p.getByRole('link', { name: 'Akun' }).click(); await p.getByRole('button', { name: 'Tambah akun' }).click();
     await p.getByLabel('Nama').fill('Staf FO'); await p.locator('dialog [name=username]').fill('depan'); await p.getByLabel('Peran').selectOption('fo'); await p.getByRole('button', { name: 'Buat akun' }).click(); await p.getByText('Serahkan data').waitFor();
-    const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Sudah dicatat' }).click();
+    const sandiFo = await p.locator('dialog dd').nth(1).textContent(); await p.getByRole('button', { name: 'Selesai' }).click();
 
     // Foto contoh: kertas miring di atas meja gelap.
     const fotoKertas = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1500; c.height = 2000; const g = c.getContext('2d'); g.fillStyle = '#4a3a2c'; g.fillRect(0, 0, 1500, 2000);

@@ -1,12 +1,10 @@
 // Menjalankan SINUDIN di komputer sendiri dengan data tiruan: node uji/lokal.js, lalu buka http://localhost:8080
 const http = require('http'), fs = require('fs'), path = require('path');
 const s = require('./tiruan')();
-const s2 = process.env.DUA_OPD && require('./tiruan')(); // server OPD kedua
 const port = Number(process.env.PORT) || 8080;
 const docs = path.join(__dirname, '../docs');
 const tipe = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 if (process.env.SEKARANG) s.keadaan.sekarang = Date.parse(process.env.SEKARANG);
-if (s2) { s2.keadaan.sekarang = s.keadaan.sekarang; console.log('OPD kedua: ' + s2.keadaan.prop.KODE_PASANG); }
 // Riwayat contoh tahun lalu, melewati jalur impor yang sama dengan data asli.
 const lalu = new Date(s.keadaan.sekarang ?? Date.now()).getFullYear() - 1;
 const hari = n => new Date(Date.UTC(lalu, 0, 5 + n % 340, 3));
@@ -22,13 +20,12 @@ s.konteks.denganKunci(() => s.konteks.tulisBanyak(s.konteks.tabPegawai(true), s.
   ['199001012022212003', 'Siti Rahma, S.Pd', 'GURU KELAS AHLI PERTAMA']].map(([nip, nama, jabatan]) => ({ nip, nama, jabatan, aktif: 'ya' }))));
 
 http.createServer((q, r) => {
-  const srv = { '/api': s, '/api2': s2 }[q.url];
-  if (srv) {
+  if (q.url === '/api') {
     let isi = '';
-    q.on('data', d => isi += d).on('end', () => { r.setHeader('content-type', 'application/json'); r.end(srv.konteks.doPost({ postData: { contents: isi } })); if (srv.keadaan.galat) { console.error(srv.keadaan.galat); srv.keadaan.galat = null; } });
+    q.on('data', d => isi += d).on('end', () => { r.setHeader('content-type', 'application/json'); r.end(s.konteks.doPost({ postData: { contents: isi } })); if (s.keadaan.galat) { console.error(s.keadaan.galat); s.keadaan.galat = null; } });
     return;
   }
-  if (q.url === '/config.js') { r.setHeader('content-type', 'text/javascript'); return r.end("window.SINUDIN_OPD={disdik:'/api'" + (s2 ? ",dinkes:'/api2'" : '') + "};window.SINUDIN_OPD_UTAMA='disdik'"); }
+  if (q.url === '/config.js') { r.setHeader('content-type', 'text/javascript'); return r.end("window.SINUDIN_SERVER='/api';window.SINUDIN_OPD_UTAMA='disdik'"); }
   const f = path.join(docs, q.url.split('?')[0] === '/' ? 'index.html' : path.normalize(q.url.split('?')[0]));
   if (!f.startsWith(docs) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
   r.setHeader('content-type', tipe[path.extname(f)] || 'text/plain');
