@@ -66,7 +66,7 @@ const pilih = (name, daftar, nilai, lain) => {
 const tgl = (t, bulan = 'short') => t && !/^\d{4}-\d\d-\d\d/.test(t) ? t : t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
 // Sebelum login, situs yang dipakai banyak OPD tidak menyebut satu dinas.
 const namaOpd = () => D?.profil?.nama || (banyakOpd ? 'Pemerintah Daerah' : 'Dinas Pendidikan');
-const hakCipta = () => `\u00a9 2023\u20132027 ${namaOpd()} Kabupaten Solok Selatan`;
+const hakCipta = () => '\u00a9 Disdik 2023\u20132027 | Pemerintah Daerah Kabupaten Solok Selatan';
 const sabtuKerja = () => D.profil?.sabtu !== 'tidak';
 const PERAN = { super: 'Super admin', admin: 'Admin dinas', petugas: 'Operator bidang (surat keluar)', fo: 'Operator pelayanan (surat keluar dan masuk)', tamu: 'Tamu pemeriksa' };
 // Akun yang selalu ada di tiap OPD, sama dengan AKUN_BAKU di server.
