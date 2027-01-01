@@ -622,10 +622,7 @@ function serahkanSandi(akun, o = opd) {
 
 async function halamanAkun(main) {
   const daftar = h('div', { class: 'lembar' }, kerangka(3)), baku = h('div', { class: 'baku' });
-  const cari = h('input', { type: 'search', 'aria-label': 'Cari akun', placeholder: 'Cari nama, username, atau peran', oninput: () => saring() });
-  let saring = () => {};
-  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku,
-    superAdmin() && h('div', { class: 'saring' }, h('div', { class: 'cari' }, ikon('magnifying-glass'), cari)), daftar));
+  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('div', { class: 'judul-akun' }, h('h2', {}, 'Akun'), pilihanOpd()), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku, daftar));
 
   const muat = async () => {
     try {
@@ -636,15 +633,8 @@ async function halamanAkun(main) {
       const kurang = Object.keys(AKUN_BAKU).filter(u => (superAdmin() || AKUN_BAKU[u][0] === 'fo') && !akun.some(a => a.username === u));
       baku.replaceChildren(...kurang.length ? [h('p', { class: 'redup kecil' }, 'Akun baku yang belum ada. Bila sudah ada akun lama untuk tugas itu, klik Edit pada akun lamanya lalu ganti namanya, agar surat lamanya ikut.'),
         h('div', { class: 'deret' }, kurang.map(u => tombol('Buat ' + akunLengkap(u), () => form(null, u), { i: 'user-plus' })))] : []);
-      const isi = h('tbody');
-      saring = () => {
-        const kata = cari.value.trim().toLowerCase().split(/\s+/);
-        const cocok = akun.filter(a => kata.every(k => `${a.nama} ${akunLengkap(a.username)} ${PERAN[a.peran]}`.toLowerCase().includes(k)));
-        isi.replaceChildren(...cocok.length ? cocok.map(baris) : [h('tr', {}, h('td', { colspan: 4, class: 'redup' }, 'Akun tidak ditemukan.'))]);
-      };
       daftar.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['Nama', 'Peran', 'Status', ''].map(t => h('th', { scope: 'col' }, t)))),
-        isi));
-      saring();
+        h('tbody', {}, akun.map(baris))));
     } catch (err) { daftar.replaceChildren(h('p', { class: 'galat' }, err.message)); }
   };
   const baris = a => h('tr', {},
@@ -900,7 +890,7 @@ function halamanAtur(main) {
   // Tab ada di alamat (#atur=libur), jadi tetap terbuka setelah menyimpan dan tombol kembali berfungsi.
   const diminta = location.hash.split('=')[1];
   const pilihan = TAB_ATUR.some(([k]) => k === diminta) && (D.naskah || !['naskah', 'kop'].includes(diminta)) ? diminta : 'akun';
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan'), pilihanOpd()),
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan'), pilihan !== 'akun' && pilihanOpd()),
     tabGeser(h('nav', { class: 'tab', 'aria-label': 'Bagian pengaturan' }, TAB_ATUR.filter(([k]) => (k !== 'profil' || D.profil) && (!['naskah', 'kop'].includes(k) || D.naskah)).map(([k, nama, i]) => h('a', { href: '#atur=' + k, 'aria-current': k === pilihan && 'page' }, ikon(i, k === pilihan), nama)))));
   const aktif = main.querySelector('.tab [aria-current]');
   aktif.parentNode.scrollLeft = aktif.offsetLeft - aktif.parentNode.offsetLeft - 40;

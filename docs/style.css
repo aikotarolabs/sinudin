@@ -131,6 +131,8 @@ main { padding: 32px 36px 64px; min-width: 0; outline: 0; }
 .kepala { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
 
 .kepala > select { width: auto; }
+.judul-akun { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.judul-akun select { width: auto; }
 
 /* Buat nomor */
 .buat { display: grid; grid-template-columns: minmax(0, 640px) minmax(240px, 320px); gap: 40px; align-items: start; }
