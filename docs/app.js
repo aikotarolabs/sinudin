@@ -5,20 +5,19 @@
 const $ = s => document.querySelector(s);
 const dialog = $('#dialog');
 // Akun ditulis opd@bidang. Akun lama tanpa awalan, tautan tanpa ?opd=, dan QR tanpa akhiran memakai OPD utama.
-const DAFTAR_OPD = window.SINUDIN_OPD || {};
 const OPD_UTAMA = window.SINUDIN_OPD_UTAMA;
 function opdTautan() {
   if (location.hash.startsWith('#cek=')) return location.hash.split('.')[3] || OPD_UTAMA;
   return new URLSearchParams(location.search).get('opd');
 }
-const opdSah = o => Object.hasOwn(DAFTAR_OPD, o) ? o : OPD_UTAMA;
-const BANYAK_OPD = Object.keys(DAFTAR_OPD).length > 1;
-// Satu-satunya akun tanpa awalan OPD: mengelola semua OPD, dengan username dan password yang sama di tiap server.
+const opdSah = o => o && /^[a-z0-9]{2,20}$/.test(o) ? o : OPD_UTAMA;
+let banyakOpd = false; // diisi server
+// Satu-satunya akun tanpa awalan OPD: di atas semua OPD, dengan satu sesi yang berlaku di OPD mana pun.
 const SUPER = 'amd.udin';
-const kunciSesi = (o = opd) => o === OPD_UTAMA ? 'sinudin' : 'sinudin-' + o;
+const kunciSesi = (o = opd) => o === OPD_UTAMA ? 'sinudin' : 'sinudin-sesi-' + o;
 let opd = opdSah(opdTautan() ?? localStorage.getItem('sinudin-opd'));
 let sesi = localStorage.getItem(kunciSesi()) || '';
-const akunLengkap = bidang => bidang === SUPER ? SUPER : `${opd}@${bidang}`;
+const akunLengkap = (bidang, o = opd) => bidang === SUPER ? SUPER : `${o}@${bidang}`;
 function pilihOpd(baru) {
   opd = baru;
   localStorage.setItem('sinudin-opd', opd);
@@ -66,7 +65,7 @@ const pilih = (name, daftar, nilai, lain) => {
 // Tanggal riwayat yang salah tulis di Sheet lama ditampilkan apa adanya.
 const tgl = (t, bulan = 'short') => t && !/^\d{4}-\d\d-\d\d/.test(t) ? t : t ? new Date(t.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('id-ID', { day: 'numeric', month: bulan, year: 'numeric', timeZone: 'UTC' }) : '';
 // Sebelum login, situs yang dipakai banyak OPD tidak menyebut satu dinas.
-const namaOpd = () => D?.profil?.nama || (BANYAK_OPD ? 'Pemerintah Daerah' : 'Dinas Pendidikan');
+const namaOpd = () => D?.profil?.nama || (banyakOpd ? 'Pemerintah Daerah' : 'Dinas Pendidikan');
 const hakCipta = () => `\u00a9 2023\u20132027 ${namaOpd()} Kabupaten Solok Selatan`;
 const sabtuKerja = () => D.profil?.sabtu !== 'tidak';
 const PERAN = { super: 'Super admin', admin: 'Admin dinas', petugas: 'Operator bidang (surat keluar)', fo: 'Operator pelayanan (surat keluar dan masuk)', tamu: 'Tamu pemeriksa' };
@@ -112,9 +111,9 @@ function kabari(teks) {
   kabarWaktu = setTimeout(() => $('#kabar').replaceChildren(), 3500);
 }
 
-async function salin(teks) {
-  try { await navigator.clipboard.writeText(teks); kabari('Nomor disalin'); }
-  catch { kabari('Tidak bisa menyalin. Tekan lama nomornya untuk menyalin.'); }
+async function salin(teks, nama = 'Nomor') {
+  try { await navigator.clipboard.writeText(teks); kabari(nama + ' disalin'); }
+  catch { kabari(`Tidak bisa menyalin. Tekan lama ${nama.toLowerCase()}nya untuk menyalin.`); }
 }
 
 /* ---------- Server ---------- */
@@ -122,18 +121,19 @@ async function salin(teks) {
 async function minta(aksi, data, batas) {
   try { return await mintaKe(opd, aksi, data, batas); } catch (err) {
     if (err.jenis === 'SESI') { keluar(err.message); }
+    if (err.jenis === 'OPD') { pilihOpd(OPD_UTAMA); keluar(err.message); }
     if (err.jenis === 'GANTI_SANDI') { location.reload(); }
     throw err;
   }
 }
 
 async function mintaKe(o, aksi, data, batas = 60000) {
-  if (!DAFTAR_OPD[o]) throw new Error('Alamat server belum diisi di config.js.');
+  if (!window.SINUDIN_SERVER) throw new Error('Alamat server belum diisi di config.js.');
   let r;
   try {
-    const jawab = await fetch(DAFTAR_OPD[o], {
+    const jawab = await fetch(window.SINUDIN_SERVER, {
       method: 'POST',
-      body: JSON.stringify({ aksi, data, token: o === opd ? sesi : localStorage.getItem(kunciSesi(o)) || '' }),
+      body: JSON.stringify({ aksi, data, opd: o, token: sesi }),
       signal: AbortSignal.timeout(batas)
     });
     r = await jawab.json();
@@ -144,11 +144,10 @@ async function mintaKe(o, aksi, data, batas = 60000) {
   throw Object.assign(new Error(r.pesan), { jenis: r.jenis });
 }
 
-// Turunan password super admin dibedakan per OPD, agar yang diterima satu server tidak bisa dipakai masuk ke server OPD lain.
-async function turunkan(username, sandi, o = opd) {
+async function turunkan(username, sandi) {
   const enc = new TextEncoder(), nama = username.trim().toLowerCase();
   const kunci = await crypto.subtle.importKey('raw', enc.encode(sandi), 'PBKDF2', false, ['deriveBits']);
-  const bit = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 310000, salt: enc.encode('sinudin|' + nama + (nama === SUPER && o !== OPD_UTAMA ? '|' + o : '')) }, kunci, 256);
+  const bit = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 310000, salt: enc.encode('sinudin|' + nama) }, kunci, 256);
   return [...new Uint8Array(bit)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -199,18 +198,11 @@ function halamanMasuk(judul, form, pesan) {
 
 const sandiBaru = (label = 'Password', name = 'sandi') => isianSandi(label, name, { autocomplete: 'new-password', minlength: 8 }, 'Minimal 8 karakter');
 
-function simpanSesi(token, o = opd) { if (o === opd) sesi = token; localStorage.setItem(kunciSesi(o), token); }
-
-// Menjalankan hal yang sama di semua server OPD. Hasilnya daftar [opd, galat] yang tidak berhasil.
-async function diTiapOpd(daftar, kerja) {
-  const hasil = await Promise.all(daftar.map(o => kerja(o).then(() => null, err => [o, err])));
-  return hasil.filter(Boolean);
-}
-const sebutOpd = gagal => gagal.map(([o]) => o.toUpperCase()).join(', ');
+function simpanSesi(token) { sesi = token; localStorage.setItem(kunciSesi(), token); }
 
 function keluar(pesan) {
   sesi = ''; D = null; pegawai = null;
-  Object.keys(DAFTAR_OPD).forEach(o => localStorage.removeItem(kunciSesi(o)));
+  Object.keys(localStorage).filter(k => k === 'sinudin' || k.startsWith('sinudin-sesi-')).forEach(k => localStorage.removeItem(k));
   formMasuk(pesan);
 }
 
@@ -221,15 +213,11 @@ function formMasuk(pesan) {
   ], 'Masuk', async f => {
     const bagian = f.username.trim().toLowerCase().split('@');
     if (bagian.length > 2) throw new Error('Username ditulis opd@bidang.');
-    if (bagian.length === 2 && !Object.hasOwn(DAFTAR_OPD, bagian[0])) throw new Error(`OPD "${bagian[0]}" tidak dikenal. Periksa tulisan sebelum tanda @.`);
-    pilihOpd(bagian.length === 2 ? bagian[0] : opdSah(opdTautan()));
-    f.username = bagian.at(-1);
-    const semua = bagian.length === 1 && f.username === SUPER ? Object.keys(DAFTAR_OPD) : [opd];
-    const gagal = await diTiapOpd(semua, async o => simpanSesi((await mintaKe(o, 'masuk', { username: f.username, sandi: await turunkan(f.username, f.sandi, o) })).token, o));
-    if (gagal.length === semua.length) throw (gagal.find(([o]) => o === opd) || gagal[0])[1];
-    if (gagal.some(([o]) => o === opd)) pilihOpd(semua.find(o => !gagal.some(([g]) => g === o)));
+    const tujuan = bagian.length === 2 ? bagian[0] : opdSah(opdTautan()), username = bagian.at(-1);
+    const { token } = await mintaKe(tujuan, 'masuk', { username, sandi: await turunkan(username, f.sandi) });
+    pilihOpd(tujuan);
+    simpanSesi(token);
     await mulai();
-    if (gagal.length) kabari('Belum masuk di ' + sebutOpd(gagal));
   }), pesan);
 }
 
@@ -241,13 +229,12 @@ function formPasang() {
     isian('Hari kerja', pilih('sabtu', HARI_KERJA)),
     isian('Nama', input('nama', { autocomplete: 'name' })),
     h('p', {}, 'Username: ', h('b', {}, SUPER)),
-    sandiBaru(), BANYAK_OPD && h('p', { class: 'redup kecil' }, `Pakai password ${SUPER} yang sama dengan OPD lain, agar sekali masuk berlaku untuk semua OPD.`)
+    sandiBaru()
   ], 'Buat akun', async f => {
-    const baku = ['subag.umum', 'pelayanan'].map(u => [u, sandiAcak()]);
-    const [sandi, ...turunan] = await Promise.all([[SUPER, f.sandi], ...baku].map(([u, s]) => turunkan(u, s)));
-    simpanSesi((await minta('pasang', { ...f, username: SUPER, sandi, baku: Object.fromEntries(baku.map(([u], i) => [u, turunan[i]])) })).token);
+    const [sandi, [baku, akun]] = await Promise.all([turunkan(SUPER, f.sandi), akunAwal()]);
+    simpanSesi((await minta('pasang', { ...f, username: SUPER, sandi, baku })).token);
     await mulai();
-    serahkanSandi(baku);
+    serahkanSandi(akun);
   }));
 }
 
@@ -260,15 +247,11 @@ function formGantiSandi() {
   ], 'Simpan password', async f => {
     if (f.baru !== f.ulang) throw new Error('Password baru tidak sama.');
     const u = D.pengguna.username;
-    const gantiDi = async o => {
-      const [lama, baru] = await Promise.all([turunkan(u, f.lama, o), turunkan(u, f.baru, o)]);
-      simpanSesi((await (o === opd ? minta('sandi.ganti', { lama, baru }) : mintaKe(o, 'sandi.ganti', { lama, baru }))).token, o);
-    };
-    await gantiDi(opd);
-    const gagal = u === SUPER ? await diTiapOpd(Object.keys(DAFTAR_OPD).filter(o => o !== opd), gantiDi) : [];
+    const [lama, baru] = await Promise.all([turunkan(u, f.lama), turunkan(u, f.baru)]);
+    simpanSesi((await minta('sandi.ganti', { lama, baru })).token);
     dialog.close();
     await mulai();
-    kabari(gagal.length ? 'Password diganti, kecuali di ' + sebutOpd(gagal) : 'Password diganti');
+    kabari('Password diganti');
   });
 }
 
@@ -290,8 +273,13 @@ const superAdmin = () => D.pengguna.peran === 'super';
 const admin = () => superAdmin() || D.pengguna.peran === 'admin';
 
 async function mulai() {
-  if (!sesi) return (await minta('status')).perluPasang ? formPasang() : formMasuk();
+  if (!sesi) {
+    const s = await minta('status');
+    banyakOpd = s.banyakOpd;
+    return s.perluPasang ? formPasang() : formMasuk();
+  }
   D = await minta('awal');
+  banyakOpd = D.banyakOpd;
   if (D.pengguna.gantiSandi) return halamanMasuk('Buat password sendiri', formGantiSandi(), 'Password dari admin hanya untuk masuk pertama kali.');
   tampil();
 }
@@ -313,7 +301,7 @@ function tampil() {
         h('a', { href: '#' + k, 'aria-current': k === kini && 'page' }, k === kini && h('span', { class: 'penanda' }), ikon(x.i, k === kini), h('span', {}, x.judul)))),
       songket,
       h('div', { class: 'saya' },
-        h('div', {}, h('b', {}, D.pengguna.nama), h('small', {}, akunLengkap(D.pengguna.username), superAdmin() && BANYAK_OPD && ` di ${opd.toUpperCase()}`)),
+        h('div', {}, h('b', {}, D.pengguna.nama), h('small', {}, akunLengkap(D.pengguna.username), superAdmin() && banyakOpd && ` di ${opd.toUpperCase()}`)),
         tombolIkon('key', 'Ganti Password', () => bukaDialog('Ganti Password', formGantiSandi())),
         tombolIkon('sign-out', 'Keluar', () => { buangDraf(); keluar(); }))),
     h('div', {},
@@ -618,10 +606,18 @@ function sandiAcak() {
   return [...crypto.getRandomValues(new Uint32Array(10))].map(n => huruf[n % huruf.length]).join('');
 }
 
-function serahkanSandi(akun) {
-  bukaDialog('Serahkan data masuk ini', h('p', { class: 'redup' }, 'Password hanya tampil sekali. Pemilik akun membuat password sendiri saat pertama masuk.'),
-    akun.map(([username, sandi]) => h('dl', {}, h('dt', {}, 'Username'), h('dd', { class: 'nomor' }, akunLengkap(username)), h('dt', {}, 'Password'), h('dd', { class: 'nomor' }, sandi))),
-    tombol('Sudah dicatat', () => dialog.close(), { gaya: 'utama' }));
+// Dua akun yang langsung ada di OPD baru: isi untuk server, dan daftar untuk ditampilkan.
+async function akunAwal() {
+  const akun = ['subag.umum', 'pelayanan'].map(u => [u, sandiAcak()]);
+  return [Object.fromEntries(await Promise.all(akun.map(async ([u, s]) => [u, { sandi: await turunkan(u, s), sandi_awal: s }]))), akun];
+}
+
+const sandiSalin = s => h('span', { class: 'sandi-awal' }, h('span', { class: 'nomor' }, s), tombolIkon('copy', 'Salin password', () => salin(s, 'Password')));
+
+function serahkanSandi(akun, o = opd) {
+  bukaDialog('Serahkan data masuk ini', h('p', { class: 'redup' }, 'Password awal tersimpan dan bisa disalin lagi lewat Salin Pw di Pengaturan, Akun, sampai pemiliknya membuat password sendiri saat pertama masuk.'),
+    akun.map(([username, sandi]) => h('dl', {}, h('dt', {}, 'Username'), h('dd', { class: 'nomor' }, akunLengkap(username, o)), h('dt', {}, 'Password'), h('dd', {}, sandiSalin(sandi)))),
+    tombol('Selesai', () => dialog.close(), { gaya: 'utama' }));
 }
 
 async function halamanAkun(main) {
@@ -634,6 +630,9 @@ async function halamanAkun(main) {
   const muat = async () => {
     try {
       const akun = await minta('akun.daftar');
+      // Akun super admin tersimpan di OPD utama, tetapi selalu tampil paling atas di tiap OPD.
+      if (superAdmin() && !akun.some(a => a.username === D.pengguna.username)) akun.push({ ...D.pengguna, aktif: 'ya', berlaku: true, lama: null });
+      akun.sort((a, b) => (b.peran === 'super') - (a.peran === 'super'));
       const kurang = Object.keys(AKUN_BAKU).filter(u => (superAdmin() || AKUN_BAKU[u][0] === 'fo') && !akun.some(a => a.username === u));
       baku.replaceChildren(...kurang.length ? [h('p', { class: 'redup kecil' }, 'Akun baku yang belum ada. Bila sudah ada akun lama untuk tugas itu, klik Edit pada akun lamanya lalu ganti namanya, agar surat lamanya ikut.'),
         h('div', { class: 'deret' }, kurang.map(u => tombol('Buat ' + akunLengkap(u), () => form(null, u), { i: 'user-plus' })))] : []);
@@ -654,23 +653,20 @@ async function halamanAkun(main) {
           h('td', {}, h('span', { class: 'tanda ' + (a.berlaku ? 'ok' : 'stop') }, a.berlaku ? 'Aktif' : a.aktif === 'ya' ? 'Berakhir' : 'Nonaktif')),
           h('td', {}, a.username === D.pengguna.username ? h('div', { class: 'aksi' }, h('span', { class: 'redup kecil' }, 'Akun Anda'), a.lama && !AKUN_BAKU[a.username] && tombol('Ganti username', () => pindahDiri(a)))
             : ['admin', 'super'].includes(a.peran) && !superAdmin() ? h('div', { class: 'aksi' }, h('span', { class: 'redup kecil' }, 'Diatur super admin'))
-            : h('div', { class: 'aksi' }, tombol('Edit', () => form(a)), tombol('Ganti Pw', () => aturUlang(a)), !AKUN_BAKU[a.username] && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))));
+            : h('div', { class: 'aksi' }, tombol('Edit', () => form(a)), tombolSalin(a), tombol('Ganti Pw', () => aturUlang(a)), a.username !== SUPER && tombol('Hapus', () => hapus(a), { gaya: 'bahaya' }))));
 
-  // Membuat subag.umum ikut membuat pelayanan bila belum ada; server memakai turunan ini hanya saat itu.
-  const paket = async bidang => {
-    if (bidang !== 'subag.umum') return [undefined, () => []];
-    const sandi = sandiAcak();
-    return [await turunkan('pelayanan', sandi), r => r.pelayanan ? [['pelayanan', sandi]] : []];
+  // Password yang dibuat pemiliknya sendiri tidak diketahui siapa pun, jadi hanya password awal yang bisa disalin.
+  const tombolSalin = a => {
+    const el = tombol('Salin Pw', () => salin(a.sandi_awal, 'Password'));
+    if (!a.sandi_awal) { el.disabled = true; el.title = 'Tidak ada password awal yang tersimpan. Klik Ganti Pw untuk membuat yang baru.'; }
+    return el;
   };
-  const serahkan = (username, sandi, lain = []) => {
-    serahkanSandi([[username, sandi], ...lain]);
-    muat();
-  };
+  const serahkan = (username, sandi) => { serahkanSandi([[username, sandi]]); muat(); };
 
   const isianBidang = (nilai, lain) => input('username', { value: nilai, autocomplete: 'off', autocapitalize: 'none', pattern: POLA_BIDANG, title: KET_BIDANG, ...lain });
   const form = (a, tetap = AKUN_BAKU[a?.username] && a.username) => {
     const berakhir = isian('Akun berlaku sampai', input('berakhir', { type: 'date', value: a?.berakhir || '' }));
-    const peran = pilih('peran', Object.entries(PERAN).filter(([k]) => tetap ? k === AKUN_BAKU[tetap][0] : superAdmin() || !['admin', 'super'].includes(k)), a?.peran || AKUN_BAKU[tetap]?.[0] || 'petugas', { onchange: () => atur() });
+    const peran = pilih('peran', Object.entries(PERAN).filter(([k]) => tetap ? k === AKUN_BAKU[tetap][0] : superAdmin() ? k !== 'super' || opd === OPD_UTAMA : !['admin', 'super'].includes(k)), a?.peran || AKUN_BAKU[tetap]?.[0] || 'petugas', { onchange: () => atur() });
     const atur = () => { const tamu = peran.value === 'tamu'; berakhir.hidden = !tamu; berakhir.querySelector('input').disabled = !tamu; };
     atur();
     bukaDialog(a ? 'Edit akun ' + akunLengkap(a.username) : 'Tambah akun', formulir([
@@ -686,36 +682,33 @@ async function halamanAkun(main) {
         dialog.close(); kabari('Akun disimpan'); return muat();
       }
       const sandi = sandiAcak();
-      const [pelayanan, ikut] = await paket(username);
-      const r = await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi), pelayanan });
-      serahkan(username, sandi, ikut(r));
+      await minta('akun.buat', { ...f, username, sandi: await turunkan(username, sandi), sandi_awal: sandi });
+      serahkan(username, sandi);
     }));
   };
 
   // Surat lama tetap milik akun barunya. Akun yang dipindahkan tidak bisa dipakai masuk lagi.
   const pindah = async (a, bidang) => {
-    const sandi = sandiAcak(), [pelayanan, ikut] = await paket(bidang);
-    const data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi), pelayanan };
+    const sandi = sandiAcak();
+    const data = { username: a.username, bidang, nama: a.nama, sandi: await turunkan(bidang, sandi), sandi_awal: sandi };
     const r = await minta('akun.pindah', data);
-    if (!r.ada) return serahkan(bidang, sandi, ikut(r));
+    if (!r.ada) return serahkan(bidang, sandi);
     bukaDialog('Gabungkan akun', h('p', {}, `${akunLengkap(bidang)} sudah ada (${r.nama}). Surat buatan ${a.nama} akan bisa dikoreksi oleh akun itu, dan ${akunLengkap(a.username)} berhenti berlaku.`),
-      formulir([], 'Gabungkan', async () => { const g = await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); if (ikut(g).length) serahkanSandi(ikut(g)); await muat(); }));
+      formulir([], 'Gabungkan', async () => { await minta('akun.pindah', { ...data, gabung: true }); dialog.close(); kabari('Akun digabungkan'); await muat(); }));
   };
   const pindahDiri = a => bukaDialog('Ganti username ' + akunLengkap(a.username), h('p', { class: 'redup' }, 'Username lama berhenti berlaku. Surat, nomor, dan QR tidak berubah.'), formulir([
     isian('Bidang', isianBidang(superAdmin() ? SUPER : a.peran === 'admin' ? 'subag.umum' : ''), superAdmin() ? `${SUPER} masuk tanpa awalan OPD` : `Setelah @, menjadi ${opd}@bidang`),
     isian('Nama', input('nama', { value: a.nama, maxlength: 100, autocomplete: 'off' })), sandiBaru('Password baru')
   ], 'Ganti username', async f => {
     const bidang = f.username.trim().toLowerCase();
-    const [pelayanan, ikut] = await paket(bidang);
-    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi), pelayanan });
+    const r = await minta('akun.pindah', { username: a.username, bidang, nama: f.nama, sandi: await turunkan(bidang, f.sandi) });
     simpanSesi(r.token); dialog.close(); await mulai(); kabari('Akun Anda sekarang ' + akunLengkap(bidang));
-    if (ikut(r).length) serahkanSandi(ikut(r));
   }));
 
   const aturUlang = a => bukaDialog('Ganti Password ' + akunLengkap(a.username), h('p', {}, `Password lama ${a.nama} tidak berlaku lagi dan sesi yang sedang terbuka akan berakhir.`),
     formulir([], 'Buat password baru', async () => {
       const sandi = sandiAcak();
-      await minta('akun.sandi', { username: a.username, sandi: await turunkan(a.username, sandi) });
+      await minta('akun.sandi', { username: a.username, sandi: await turunkan(a.username, sandi), sandi_awal: sandi });
       serahkan(a.username, sandi);
     }));
   const hapus = a => bukaDialog('Hapus akun ' + akunLengkap(a.username), h('p', {}, `Akun ${a.nama} hilang dari daftar dan tidak bisa dipakai masuk lagi. Surat yang pernah dibuatnya tetap ada. Akun baru dengan username yang sama dapat mengoreksi surat itu.`),
@@ -816,29 +809,55 @@ function tabGeser(nav) {
   return el;
 }
 
-// Super admin berpindah antar-OPD tanpa keluar. OPD yang belum dimasuki meminta login di servernya sendiri.
+// Super admin berpindah antar-OPD tanpa keluar: sesinya sama, hanya OPD yang dituju berganti.
 async function bukaOpd(o) {
-  const lama = opd, data = D;
-  pilihOpd(o);
-  D = pegawai = null; // halaman masuk OPD lain tidak boleh tertimpa data OPD sebelumnya
-  try { await mulai(); return !!D; } catch (err) { if (err.jenis !== 'SESI') { pilihOpd(lama); D = data; kabari(err.message); } }
+  const lama = opd, token = sesi, pindah = x => { pilihOpd(x); simpanSesi(token); };
+  pindah(o);
+  pegawai = null;
+  try { await mulai(); return true; } catch (err) { if (D) { pindah(lama); kabari(err.message); } }
 }
-const pilihanOpd = () => superAdmin() && BANYAK_OPD && pilih('opd', Object.keys(DAFTAR_OPD).map(o => [o, o.toUpperCase()]), opd, { 'aria-label': 'OPD', onchange: async e => { if (!await bukaOpd(e.target.value)) e.target.value = opd; } });
+const pilihanOpd = () => superAdmin() && D.opd?.length > 1 && pilih('opd', D.opd.map(o => [o, o.toUpperCase()]), opd, { 'aria-label': 'OPD', onchange: async e => { if (!await bukaOpd(e.target.value)) e.target.value = opd; } });
 
-// Halaman pertama super admin: keadaan tiap OPD dan jalan masuk ke datanya.
+// Halaman pertama super admin: keadaan tiap OPD, jalan masuk ke datanya, dan tempat menambah OPD.
 function halamanOpd(main) {
-  const tahun = Number(D.hariIni.slice(0, 4));
-  const baris = o => {
-    const nama = h('b', {}, o.toUpperCase()), rincian = h('div', { class: 'redup kecil' }, 'Memuat'), keluar = h('td', { class: 'nomor' }), masuk = h('td', { class: 'nomor' });
-    const jumlah = aksi => mintaKe(o, aksi, { tahun }).then(r => r.jumlah.toLocaleString('id-ID'));
-    Promise.all([mintaKe(o, 'awal'), jumlah('surat.daftar'), jumlah('agenda.daftar')]).then(([awal, k, m]) => {
-      nama.textContent = awal.profil?.nama || o.toUpperCase(); rincian.textContent = o.toUpperCase(); keluar.textContent = k; masuk.textContent = m;
-    }, err => { rincian.textContent = err.jenis === 'SESI' ? 'Belum masuk' : err.message; });
-    return h('tr', {}, h('td', {}, nama, rincian), keluar, masuk, h('td', {}, h('div', { class: 'deret' },
-      [['surat', 'Lihat surat', 'files'], ['atur', 'Kelola', 'gear-six']].map(([ke, teks, i]) => tombol(teks, async () => { if (o === opd || await bukaOpd(o)) location.hash = ke; }, { i })))));
+  const tahun = Number(D.hariIni.slice(0, 4)), lembar = h('div', { class: 'lembar' }, kerangka(3));
+  const angka = n => n?.toLocaleString('id-ID') ?? '';
+  const muat = () => minta('opd.daftar').then(r => lembar.replaceChildren(h('table', {},
+    h('thead', {}, h('tr', {}, ['OPD', `Surat keluar ${tahun}`, `Surat masuk ${tahun}`, ''].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, r.map(baris)))),
+  err => lembar.replaceChildren(h('p', { class: 'galat' }, err.message)));
+  const baris = x => h('tr', {}, h('td', {}, h('b', {}, x.nama), h('div', { class: 'redup kecil' }, x.galat || x.opd.toUpperCase())),
+    h('td', { class: 'nomor', 'data-nama': 'Surat keluar' }, angka(x.keluar)), h('td', { class: 'nomor', 'data-nama': 'Surat masuk' }, angka(x.masuk)), h('td', {}, h('div', { class: 'deret' },
+      [['surat', 'Lihat surat', 'files'], ['atur', 'Kelola', 'gear-six']].map(([ke, teks, i]) => tombol(teks, async () => { if (x.opd === opd || await bukaOpd(x.opd)) location.hash = ke; }, { i })),
+      !x.utama && x.keluar === 0 && x.masuk === 0 && tombol('Hapus', () => hapus(x), { gaya: 'bahaya' }))));
+
+  const tambah = () => {
+    const contoh = h('p', { class: 'redup kecil' });
+    const tulis = nilai => { const o = nilai.toLowerCase().replace(/[^a-z0-9]/g, '') || 'dinkes'; contoh.textContent = `Akun yang langsung dibuat: ${o}@subag.umum dan ${o}@pelayanan. Awalan ${o}@ tidak bisa diganti setelah dibuat.`; };
+    tulis('');
+    bukaDialog('Tambah OPD', formulir([
+      isian('Nama OPD', input('opd', { maxlength: 100, autocomplete: 'off' }), 'Contoh: Dinas Kesehatan'),
+      isian('Singkatan di nomor surat', input('singkatan', { maxlength: 20, autocomplete: 'off', oninput: e => tulis(e.target.value) }), 'Contoh: DINKES'), contoh,
+      isian('Hari kerja', pilih('sabtu', HARI_KERJA))
+    ], 'Tambah OPD', async f => {
+      const [baku, akun] = await akunAwal();
+      const r = await minta('opd.buat', { ...f, baku }, 180000);
+      D = await minta('awal');
+      banyakOpd = D.banyakOpd;
+      tampil();
+      serahkanSandi(akun, r.opd);
+    }, 'plus'));
   };
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Semua OPD')), h('div', { class: 'lembar' }, h('table', {},
-    h('thead', {}, h('tr', {}, ['OPD', `Surat keluar ${tahun}`, `Surat masuk ${tahun}`, ''].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, Object.keys(DAFTAR_OPD).map(baris)))));
+  const hapus = x => bukaDialog('Hapus ' + x.nama, h('p', {}, `Semua akun ${x.opd}@ berhenti berlaku, dan data OPD ini masuk Sampah Google Drive. OPD yang sudah punya surat tidak bisa dihapus.`),
+    formulir([], 'Hapus OPD', async () => {
+      await minta('opd.hapus', { opd: x.opd });
+      dialog.close();
+      if (x.opd === opd) await bukaOpd(OPD_UTAMA); else { D = await minta('awal'); banyakOpd = D.banyakOpd; tampil(); }
+      kabari('OPD dihapus');
+    }, 'trash'));
+
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Semua OPD'), tombol('Tambah OPD', tambah, { gaya: 'utama', i: 'plus' })),
+    h('p', { class: 'redup' }, `${akunLengkap(D.pengguna.username)} memegang semua OPD di bawah ini.`), h('br'), lembar);
+  muat();
 }
 
 function halamanAtur(main) {

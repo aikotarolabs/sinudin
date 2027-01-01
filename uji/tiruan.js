@@ -38,11 +38,11 @@ module.exports = function buatServer() {
       return r;
     }
   }
-  const bukuBaru = () => {
+  const bukuBaru = id => {
     const lembar = [];
     return {
       getSheetByName: n => lembar.find(l => l.nama === n) || null,
-      getId: () => 'a', getSpreadsheetTimeZone: () => 'Asia/Jakarta',
+      getId: () => id, getSpreadsheetTimeZone: () => 'Asia/Jakarta',
       insertSheet: n => { if (lembar.some(l => l.nama === n)) throw new Error('Sudah ada'); const l = new Lembar(n); lembar.push(l); return l; },
       getSheets: () => lembar, deleteSheet: l => { lembar.splice(lembar.indexOf(l), 1); }
     };
@@ -85,7 +85,7 @@ module.exports = function buatServer() {
     Date: Tanggal,
     console: { log: t => keadaan.log.push(t), error: t => { keadaan.galat = t; } },
     SpreadsheetApp: {
-      create: () => { keadaan.buku.a = bukuBaru(); return { getId: () => 'a' }; },
+      create: () => { const id = keadaan.buku.a ? crypto.randomUUID() : 'a'; return keadaan.buku[id] = bukuBaru(id); },
       openById: id => keadaan.buku[id], flush() {}
     },
     PropertiesService: { getScriptProperties: () => ({
@@ -127,7 +127,7 @@ module.exports = function buatServer() {
   keadaan.memasang = false;
   // Sheet lama buatan sendiri untuk menguji impor.
   const sheetLama = (id, tab, baris) => {
-    const b = keadaan.buku[id] ||= bukuBaru();
+    const b = keadaan.buku[id] ||= bukuBaru(id);
     b.insertSheet(tab).isi = baris;
   };
   return {

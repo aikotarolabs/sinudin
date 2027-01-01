@@ -71,6 +71,7 @@ fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .bidang { position: relative; height: min(58vh, 520px); border-radius: 10px; overflow: hidden; background: var(--biru-tua); touch-action: none; }
 progress { width: 100%; height: 10px; accent-color: var(--biru); }
 .centang { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.sandi-awal { display: inline-flex; align-items: center; gap: 6px; }
 .sandi { position: relative; display: grid; }
 .sandi input { padding-right: 48px; }
 .sandi .tombol { position: absolute; inset: 0 0 0 auto; min-height: 0; border: 0; background: none; box-shadow: none; }
@@ -187,11 +188,12 @@ td { padding: 12px 14px; border-bottom: 1px solid #e7ecf5; vertical-align: top; 
 td:last-child > .tombol, td > .deret { float: right; }
 td > .tombol { white-space: nowrap; }
 /* Tombol akun menempati kolom tetap, jadi Edit, Ganti Pw, dan Hapus lurus di tiap baris. */
-.aksi { display: grid; grid-template-columns: repeat(3, 96px); gap: 8px; justify-content: end; align-items: center; }
+.aksi { display: grid; grid-template-columns: repeat(4, 88px); gap: 8px; justify-content: end; align-items: center; }
 .aksi .tombol { min-height: 36px; padding: 4px 8px; white-space: nowrap; }
+.aksi .tombol:disabled { opacity: .45; cursor: default; }
 .aksi > span { grid-column: 1 / -1; justify-self: end; }
 /* Layar laptop sempit: tombol ditumpuk agar nama akun tidak terpotong per huruf. */
-@media screen and (min-width: 761px) and (max-width: 1150px) { .aksi { grid-template-columns: 96px; } }
+@media screen and (min-width: 761px) and (max-width: 1150px) { .aksi { grid-template-columns: repeat(2, 88px); } }
 tr:last-child td { border-bottom: 0; }
 tbody tr.klik { cursor: pointer; }
 tbody tr.klik:hover { background: var(--biru-muda); }
@@ -344,7 +346,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .hasil output { font-size: 1.7rem; }
   .hasil .tombol { flex: 1 1 auto; }
   .saring select { flex: 1 1 40%; min-width: 0; }
-  .aksi { grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
+  .aksi { grid-template-columns: repeat(4, 1fr); margin-top: 8px; }
   .aksi .tombol { min-height: 44px; }
   .aksi > span { justify-self: start; }
   .saring .cari { flex-basis: 100%; order: -1; }
