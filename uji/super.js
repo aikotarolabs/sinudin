@@ -31,7 +31,7 @@ const folder = process.argv[2] || '.';
     for (const [w, n] of [[900, 'super-4b-900'], [375, 'super-4c-hp']]) { await p.setViewportSize({ width: w, height: 800 }); await foto(n); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'akun melebar di ' + w); }
     await p.setViewportSize({ width: 1280, height: 800 });
     await p.reload(); await umum.waitFor();
-    await p.getByLabel('Cari akun').fill('pelayanan'); assert.equal(await p.locator('tbody tr').count(), 1); await klik('Hapus', p.locator('tbody')); await klik('Hapus akun', p.locator('dialog')); await p.getByRole('button', { name: 'Buat dinkes@pelayanan' }).waitFor();
+    const barisPel = p.locator('tbody tr', { hasText: 'pelayanan' }); assert.equal(await barisPel.count(), 1); await klik('Hapus', barisPel); await klik('Hapus akun', p.locator('dialog')); await p.getByRole('button', { name: 'Buat dinkes@pelayanan' }).waitFor();
 
     // Ganti password sekali berlaku di semua OPD.
     await p.getByRole('button', { name: 'Ganti Password' }).first().click(); await p.getByLabel('Password lama').fill('sandi-uji-1'); await p.getByLabel('Password baru', { exact: true }).fill('sandi-uji-2'); await p.getByLabel('Ulangi').fill('sandi-uji-2'); await klik('Simpan password');
