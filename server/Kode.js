@@ -287,7 +287,7 @@ function siapkan() {
   }
   // Kolom baru diberi judul di buku yang sudah ada.
   buku().getSheets().filter(function (l) { return /^(Uji|Surat) \d{4}$/.test(l.getName()); }).forEach(function (l) {
-    l.getRange(1, 1, 1, KOLOM.surat.length).setValues([KOLOM.surat]);
+    denganKunci(function () { l.getRange(1, 1, 1, KOLOM.surat.length).setValues([KOLOM.surat]); });
   });
   var ada = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'tugasHarian'; });
   if (!ada) ScriptApp.newTrigger('tugasHarian').timeBased().everyDays(1).atHour(0).create();
@@ -302,6 +302,7 @@ function siapkan() {
     });
     console.log('Super admin: ' + akun[0].username);
   }
+  lupakanSuperLama();
   if (akun.length === 0) {
     if (!p.getProperty('KODE_PASANG')) {
       p.setProperty('KODE_PASANG', Utilities.getUuid().replace(/-/g, '').slice(0, 12).toUpperCase());
@@ -311,6 +312,23 @@ function siapkan() {
     console.log('SINUDIN sudah siap.');
   }
   rapikanDrive();
+}
+
+// Super admin boleh mengoreksi semua surat, jadi tidak memerlukan nama lamanya: akun lama yang sudah nonaktif dan catatan pergantiannya dihapus. Surat tidak disentuh.
+function lupakanSuperLama() {
+  denganKunci(function () {
+    var s = tabAkun(), l = tab('Log', KOLOM.log);
+    baca(s, KOLOM.akun).filter(function (a) { return a.peran === 'super' && a.lama; }).forEach(function (a) {
+      var lama = namaLama(a), ganti = lama.map(function (n) { return n + ' menjadi ' + a.username; });
+      a.lama = '';
+      tulis(s, KOLOM.akun, a, a._baris);
+      baca(l, KOLOM.log).reverse().forEach(function (x) { if (x.aksi === 'Pindahkan akun' && ganti.indexOf(x.rincian) >= 0) l.deleteRow(x._baris); });
+      lama.forEach(function (n) {
+        var x = cariAkun(n);
+        if (x && x.aktif !== 'ya') s.deleteRow(x._baris);
+      });
+    });
+  });
 }
 
 function statusAplikasi() {

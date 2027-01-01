@@ -876,3 +876,16 @@ test('hapus kode, pegawai, dan nomor lama hanya bila belum terpakai', () => {
   tidak('pegawai.hapus', { nip: a }, dinas, /punya catatan cuti/); ya('pegawai.hapus', { nip: b }, dinas);
   assert.deepEqual(ya('pegawai.daftar', {}, dinas).map(x => x[0]), [a]);
 });
+
+test('siapkan melupakan akun lama super admin tanpa menyentuh surat dan akun lain', () => {
+  const { ya, admin, orang, konteks } = siap();
+  const dinas = orang('subag.umum', 'admin'), f = umum(); orang('sekre', 'petugas');
+  ya('surat.buat', f, dinas); ya('surat.ubah', { ...f, tahun: 2027, pihak: 'Dikoreksi' }, admin);
+  ya('akun.pindah', { username: 'sekre', bidang: 'sekretariat', nama: 'S', sandi: acak('s') }, dinas);
+  const baru = ya('akun.pindah', { username: 'admin', bidang: 'amd.udin', nama: 'Udin', sandi: acak('n') }, admin).token;
+  konteks.siapkan(); konteks.siapkan();
+  const akun = ya('akun.daftar', {}, baru);
+  assert.ok(!akun.some(a => a.username === 'admin')); assert.deepEqual(akun.find(a => a.username === 'amd.udin').lama, []); assert.deepEqual(akun.find(a => a.username === 'sekretariat').lama, ['sekre']);
+  assert.deepEqual(ya('log.daftar', {}, baru).filter(l => l.aksi === 'Pindahkan akun').map(l => l.rincian), ['sekre menjadi sekretariat']);
+  assert.equal(ya('surat.daftar', { tahun: 2027 }, dinas).baris[0].pihak, 'Dikoreksi'); ya('masuk', { username: 'amd.udin', sandi: acak('n') });
+});
