@@ -622,7 +622,7 @@ function serahkanSandi(akun, o = opd) {
 
 async function halamanAkun(main) {
   const daftar = h('div', { class: 'lembar' }, kerangka(3)), baku = h('div', { class: 'baku' });
-  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('div', { class: 'judul-akun' }, h('h2', {}, 'Akun'), pilihanOpd()), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku, daftar));
+  main.append(h('section', { class: 'bagian' }, h('div', { class: 'kepala' }, h('h2', {}, 'Akun'), tombol('Tambah akun', () => form(), { gaya: 'utama', i: 'user-plus' })), baku, daftar));
 
   const muat = async () => {
     try {
@@ -890,7 +890,7 @@ function halamanAtur(main) {
   // Tab ada di alamat (#atur=libur), jadi tetap terbuka setelah menyimpan dan tombol kembali berfungsi.
   const diminta = location.hash.split('=')[1];
   const pilihan = TAB_ATUR.some(([k]) => k === diminta) && (D.naskah || !['naskah', 'kop'].includes(diminta)) ? diminta : 'akun';
-  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan'), pilihan !== 'akun' && pilihanOpd()),
+  main.append(h('div', { class: 'kepala' }, h('h1', {}, 'Pengaturan'), pilihanOpd()),
     tabGeser(h('nav', { class: 'tab', 'aria-label': 'Bagian pengaturan' }, TAB_ATUR.filter(([k]) => (k !== 'profil' || D.profil) && (!['naskah', 'kop'].includes(k) || D.naskah)).map(([k, nama, i]) => h('a', { href: '#atur=' + k, 'aria-current': k === pilihan && 'page' }, ikon(i, k === pilihan), nama)))));
   const aktif = main.querySelector('.tab [aria-current]');
   aktif.parentNode.scrollLeft = aktif.offsetLeft - aktif.parentNode.offsetLeft - 40;
